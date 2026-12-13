@@ -372,7 +372,10 @@ export function init(host) {
         ctx.font = '12px system-ui';
         const z = marker.pose.position.z ? ` z${marker.pose.position.z.toFixed(2)}` : '';
         const how = pose === 'lying' ? ` 누움 ${Math.round(((yaw * 180) / Math.PI + 360) % 180)}°` : pose === 'standing' ? ' 섬' : '';
-        ctx.fillText(`${marker.name}${z}${how}`, p.x + radius + 4, p.y - radius - 2);
+        // 종류 (properties.class — 확인해 적은 것) · lock on (properties.locked) 도 라벨에
+        const klass = marker.properties?.class ? ` ${marker.properties.class}` : '';
+        const lock = marker.properties?.locked === 'yes' ? '🔒 ' : '';
+        ctx.fillText(`${lock}${marker.name}${klass}${z}${how}`, p.x + radius + 4, p.y - radius - 2);
       }
     },
     draw3d(ctx, { project3d }) {
