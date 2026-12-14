@@ -5,93 +5,68 @@ on:
     branches: [main]
   pull_request:
 
-# Linux는 Ubuntu 26.04 LTS 컨테이너에서 돈다 (ROS 2 Lyrical과 같은 기준).
+# srf = the `srf` command + srf::bag. It builds against srf-engine checked out next to it.
+# Linux runs in an Ubuntu 26.04 container (the same base as ROS 2 Lyrical).
+env:
+  ENGINE: ${{ github.workspace }}/srf-engine
+
 jobs:
   linux:
     name: linux (gcc)
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build zlib1g-dev libzstd-dev
       - uses: actions/checkout@v4
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build libzstd-dev  # git: FTXUI(FetchContent)
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_BUILD_VIZ=OFF
+        with:
+          path: srf
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-engine
+          path: srf-engine
+          # While the srf repositories are private, the default token cannot read a sibling repository:
+          # add a SRF_REPOS_TOKEN secret with read access. Once they are public, github.token is enough.
+          token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
+      - run: cmake -S srf -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_ENGINE_DIR="$ENGINE"
       - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --output-on-failure -R srf_bag_tests
+      - run: ./build/srf --help
 
   macos:
     name: macos (clang)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+        with:
+          path: srf
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-engine
+          path: srf-engine
+          token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
       - run: brew install ninja zstd
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_BUILD_VIZ=OFF
+      - run: cmake -S srf -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DSRF_ENGINE_DIR="$ENGINE"
       - run: cmake --build build
-      - run: ctest --test-dir build --output-on-failure
+      - run: ctest --test-dir build --output-on-failure -R srf_bag_tests
 
   sanitizers:
-    name: sanitizer (${{ matrix.sanitize }})
+    name: sanitizer (address,undefined)
     runs-on: ubuntu-latest
     container: ubuntu:26.04
-    strategy:
-      fail-fast: false
-      matrix:
-        sanitize: ["address,undefined"]
     steps:
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build clang zlib1g-dev libzstd-dev
       - uses: actions/checkout@v4
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ cmake ninja-build clang libzstd-dev
+        with:
+          path: srf
+      - uses: actions/checkout@v4
+        with:
+          repository: dooboostore-robotics/srf-engine
+          path: srf-engine
+          token: ${{ secrets.SRF_REPOS_TOKEN || github.token }}
       - run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_CXX_COMPILER=clang++ -DSRF_SANITIZE=${{ matrix.sanitize }}
-          -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_EXAMPLES=OFF -DSRF_BUILD_BENCH=OFF
-      - run: cmake --build build --target srf_core_tests srf_bag_tests
-      - run: ./build/engine/srf_core_tests && ./build/tools/srf/bag/srf_bag_tests
+          cmake -S srf -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+          -DCMAKE_CXX_COMPILER=clang++ -DSRF_SANITIZE=address,undefined -DSRF_ENGINE_DIR="$ENGINE"
+      - run: cmake --build build --target srf_bag_tests
+      - run: ./build/srf_bag_tests
         env:
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
-
-  thread-sanitizer:
-    name: sanitizer (thread)
-    # Ubuntu 26.04 images default vm.mmap_rnd_bits=32; ThreadSanitizer cannot
-    # disable ASLR inside a container. Use a host runner and lower it to 28.
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y g++ cmake ninja-build clang libzstd-dev
-      - run: sudo sysctl -w vm.mmap_rnd_bits=28
-      - run: >
-          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
-          -DCMAKE_CXX_COMPILER=clang++ -DSRF_SANITIZE=thread
-          -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_WEB=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_EXAMPLES=OFF -DSRF_BUILD_BENCH=OFF
-      - run: cmake --build build --target srf_core_tests srf_bag_tests
-      - run: ./build/engine/srf_core_tests && ./build/tools/srf/bag/srf_bag_tests
-        env:
-          TSAN_OPTIONS: halt_on_error=1
-
-  ros2-bridge:
-    name: ros2 bridge (lyrical)
-    runs-on: ubuntu-latest
-    container: ros:lyrical  # Ubuntu 26.04 기반
-    steps:
-      - uses: actions/checkout@v4
-      - shell: bash
-        run: |
-          apt-get update && apt-get install -y ros-lyrical-nav2-msgs  # NavigateToPose 액션 테스트까지
-          source /opt/ros/lyrical/setup.bash
-          cmake -S bridges/ros2 -B build -DBUILD_TESTING=ON
-          cmake --build build -j
-          ./build/srf_ros2_bridge_test
-
-  perf:
-    name: perf (quick, 결과 첨부)
-    runs-on: ubuntu-latest
-    container: ubuntu:26.04
-    needs: linux
-    steps:
-      - uses: actions/checkout@v4
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ cmake ninja-build libzstd-dev
-      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DSRF_BUILD_VIZ=OFF -DSRF_BUILD_VIZ_TUI=OFF -DSRF_BUILD_TESTS=OFF
-      - run: cmake --build build --target srf_perf
-      - run: ./build/engine/srf_perf --quick --json srf_perf.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: srf-perf
-          path: srf_perf.json

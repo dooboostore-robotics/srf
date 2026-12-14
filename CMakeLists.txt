@@ -1,64 +1,112 @@
 cmake_minimum_required(VERSION 3.25)
 project(srf VERSION 0.1.0 LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
-set(CMAKE_CXX_STANDARD_REQUIRED ON)
-set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
-set(CMAKE_POSITION_INDEPENDENT_CODE ON)
-
-# GCC 15 + libstdc++ variant의 -O2 인라인에서 나오는 오탐 (표준 라이브러리 내부).
-if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  add_compile_options(-Wno-free-nonheap-object -Wno-psabi)
-endif()
-
-# 검사 빌드: -DSRF_SANITIZE=thread | address | undefined (테스트·스트레스로 경합·메모리 오류를 찾는다)
-set(SRF_SANITIZE "" CACHE STRING "Sanitizer: thread, address, undefined (empty = off)")
-if(SRF_SANITIZE)
-  add_compile_options(-fsanitize=${SRF_SANITIZE} -fno-omit-frame-pointer -g)
-  add_link_options(-fsanitize=${SRF_SANITIZE})
-  message(STATUS "srf: sanitizer = ${SRF_SANITIZE}")
-endif()
-
-option(SRF_BUILD_TESTS "Build srf tests" ON)
-option(SRF_BUILD_BENCH "Build srf benchmarks" ON)
-option(SRF_BUILD_VIZ "Build srf viz/qt (Qt6)" ON)
-option(SRF_BUILD_VIZ_WEB "Build srf viz/web gateway" ON)
-option(SRF_BUILD_VIZ_TUI "Build srf viz/tui (terminal, FTXUI)" ON)
-option(SRF_BUILD_EXAMPLES "Build srf simulator app" ON)
-option(SRF_BUILD_BAG "Build srf bag (MCAP record/play)" ON)
-option(SRF_BUILD_TOOLS "Build srf CLI (srf bag, srf topic)" ON)
-
-include(CTest)
-
-add_subdirectory(engine)
-if(SRF_BUILD_BAG)
-  add_subdirectory(tools/srf)  # srf::bag 라이브러리 + (SRF_BUILD_TOOLS면) srf 명령
-endif()
-if(SRF_BUILD_VIZ)
-  add_subdirectory(viz/qt)
-endif()
-# Simulator lives in its own repo (srf-simulator). Optional here: its tests, the demo app and the perf benchmark's lidar scenario.
-set(SRF_SOURCE_DIR ${CMAKE_CURRENT_SOURCE_DIR})
-set(SRF_SIMULATOR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-simulator" CACHE PATH "srf-simulator checkout (optional)")
-if(EXISTS "${SRF_SIMULATOR_DIR}/CMakeLists.txt")
-  add_subdirectory(${SRF_SIMULATOR_DIR} simulator)
-else()
-  message(STATUS "srf: srf-simulator not found at ${SRF_SIMULATOR_DIR} — simulator skipped")
-endif()
-if(SRF_BUILD_VIZ_WEB)
-  add_subdirectory(viz/web)
-endif()
-if(SRF_BUILD_VIZ_TUI)
-  add_subdirectory(viz/tui)
-endif()
-if(TARGET srf_perf)
-  if(TARGET srf::simulator_assets)
-    target_link_libraries(srf_perf PRIVATE srf::simulator_assets)
-    target_compile_definitions(srf_perf PRIVATE SRF_PERF_WITH_SIMULATOR=1)
+if(PROJECT_IS_TOP_LEVEL)
+  set(CMAKE_CXX_STANDARD 20)
+  set(CMAKE_CXX_STANDARD_REQUIRED ON)
+  set(CMAKE_CXX_EXTENSIONS OFF)
+  set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+  set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+  # GCC 15 + libstdc++ variant -O2 inlining false positives (inside the standard library).
+  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    add_compile_options(-Wno-free-nonheap-object -Wno-psabi)
   endif()
-  if(TARGET srf_bag)
+  # Checked build: -DSRF_SANITIZE=thread | address | undefined
+  set(SRF_SANITIZE "" CACHE STRING "Sanitizer: thread, address, undefined (empty = off)")
+  if(SRF_SANITIZE)
+    add_compile_options(-fsanitize=${SRF_SANITIZE} -fno-omit-frame-pointer -g)
+    add_link_options(-fsanitize=${SRF_SANITIZE})
+    message(STATUS "srf: sanitizer = ${SRF_SANITIZE}")
+  endif()
+  include(CTest)
+endif()
+
+option(SRF_BUILD_TESTS "Build tests" ${PROJECT_IS_TOP_LEVEL})
+option(SRF_BUILD_TOOLS "Build the srf command" ON)
+
+# srf engine: from the parent project, or a srf-engine checkout (default: next to srf).
+if(NOT TARGET srf::core)
+  set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout")
+  if(NOT EXISTS "${SRF_ENGINE_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "srf needs srf-engine: clone https://github.com/dooboostore-robotics/srf-engine next to srf, or pass -DSRF_ENGINE_DIR=/path/to/srf-engine")
+  endif()
+  add_subdirectory(${SRF_ENGINE_DIR} engine)
+endif()
+get_target_property(SRF_ENGINE_SOURCE_DIR srf_core SOURCE_DIR)
+
+# srf::bag — MCAP record / replay (like rosbag2_cpp). Apps link it to record in-process; `srf bag` uses it too.
+find_package(Threads REQUIRED)
+add_library(srf_bag STATIC
+  src/bag/mcap.cpp
+  src/bag/recorder.cpp
+  src/bag/player.cpp)
+add_library(srf::bag ALIAS srf_bag)
+target_include_directories(srf_bag PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+  $<INSTALL_INTERFACE:include>)
+target_link_libraries(srf_bag PUBLIC srf::core Threads::Threads)
+target_compile_options(srf_bag PRIVATE -Wall -Wextra -Wpedantic)
+# zstd compression (optional): with it, `--compress zstd` writes and reads compressed chunks.
+find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include)
+find_library(ZSTD_LIBRARY zstd HINTS /opt/homebrew/lib /usr/local/lib)
+if(ZSTD_INCLUDE_DIR AND ZSTD_LIBRARY)
+  target_include_directories(srf_bag PRIVATE ${ZSTD_INCLUDE_DIR})
+  target_link_libraries(srf_bag PRIVATE ${ZSTD_LIBRARY})
+  target_compile_definitions(srf_bag PRIVATE SRF_BAG_HAS_ZSTD=1)
+else()
+  message(STATUS "srf bag: zstd not found — recording without compression")
+endif()
+
+if(SRF_BUILD_TESTS)
+  add_executable(srf_bag_tests tests/test_bag.cpp ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
+  target_include_directories(srf_bag_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
+  target_link_libraries(srf_bag_tests PRIVATE srf::bag)
+  add_test(NAME srf_bag_tests COMMAND srf_bag_tests)
+endif()
+
+# The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/).
+if(SRF_BUILD_TOOLS)
+  add_executable(srf_cli
+    src/cli/main.cpp
+    src/cli/common.cpp
+    src/cli/bag/record.cpp
+    src/cli/bag/play.cpp
+    src/cli/bag/info.cpp
+    src/cli/bag/export.cpp
+    src/cli/bag/report.cpp
+    src/cli/bag/summary.cpp
+    src/cli/topic/list.cpp
+    src/cli/topic/hz.cpp
+    src/cli/topic/echo.cpp
+    src/cli/topic/discover.cpp
+    src/cli/service/call.cpp)
+  set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
+  target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
+  target_link_libraries(srf_cli PRIVATE srf::bag srf::core)
+  target_compile_options(srf_cli PRIVATE -Wall -Wextra)
+  install(TARGETS srf_cli RUNTIME DESTINATION bin)
+endif()
+
+install(TARGETS srf_bag ARCHIVE DESTINATION lib)
+install(DIRECTORY include/ DESTINATION include)
+
+# Workspace build: when srf is the top-level project and other srf repos sit next to it,
+# build them too (viewers, simulator) — one build directory for the whole stack.
+if(PROJECT_IS_TOP_LEVEL)
+  set(SRF_VIZ_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-viz" CACHE PATH "srf-viz checkout (optional)")
+  set(SRF_SIMULATOR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-simulator" CACHE PATH "srf-simulator checkout (optional)")
+  if(EXISTS "${SRF_VIZ_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_VIZ_DIR} viz)
+  endif()
+  if(EXISTS "${SRF_SIMULATOR_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_SIMULATOR_DIR} simulator)
+  endif()
+  if(TARGET srf_perf)
     target_link_libraries(srf_perf PRIVATE srf::bag)
     target_compile_definitions(srf_perf PRIVATE SRF_PERF_WITH_BAG=1)
+    if(TARGET srf::simulator_assets)
+      target_link_libraries(srf_perf PRIVATE srf::simulator_assets)
+      target_compile_definitions(srf_perf PRIVATE SRF_PERF_WITH_SIMULATOR=1)
+    endif()
   endif()
 endif()
