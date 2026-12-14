@@ -91,8 +91,16 @@ install(TARGETS srf_bag ARCHIVE DESTINATION lib)
 install(DIRECTORY include/ DESTINATION include)
 
 # Workspace build: when srf is the top-level project and other srf repos sit next to it,
-# build them too (viewers, simulator) — one build directory for the whole stack.
+# build them too (navigation, arm, viewers, simulator) — one build directory for the whole stack.
 if(PROJECT_IS_TOP_LEVEL)
+  set(SRF_NAV_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-nav" CACHE PATH "srf-nav checkout (optional)")
+  set(SRF_MANIPULATION_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-manipulation" CACHE PATH "srf-manipulation checkout (optional)")
+  if(EXISTS "${SRF_NAV_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_NAV_DIR} nav)
+  endif()
+  if(EXISTS "${SRF_MANIPULATION_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_MANIPULATION_DIR} manipulation)
+  endif()
   set(SRF_VIZ_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-viz" CACHE PATH "srf-viz checkout (optional)")
   set(SRF_SIMULATOR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-simulator" CACHE PATH "srf-simulator checkout (optional)")
   if(EXISTS "${SRF_VIZ_DIR}/CMakeLists.txt")
