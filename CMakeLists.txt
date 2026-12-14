@@ -26,11 +26,15 @@ option(SRF_BUILD_TOOLS "Build the srf command" ON)
 
 # srf engine: from the parent project, or a srf-engine checkout (default: next to srf).
 if(NOT TARGET srf::core)
-  set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout")
-  if(NOT EXISTS "${SRF_ENGINE_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "srf needs srf-engine: clone https://github.com/dooboostore-robotics/srf-engine next to srf, or pass -DSRF_ENGINE_DIR=/path/to/srf-engine")
+  set(SRF_ENGINE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../srf-engine" CACHE PATH "srf-engine checkout (fetched from GitHub when missing)")
+  set(SRF_ENGINE_GIT_TAG "main" CACHE STRING "srf-engine branch or tag to fetch when there is no checkout")
+  if(EXISTS "${SRF_ENGINE_DIR}/CMakeLists.txt")
+    add_subdirectory(${SRF_ENGINE_DIR} engine)
+  else()  # not next to this repo: fetch it once on the first configure
+    include(FetchContent)
+    FetchContent_Declare(srf_engine GIT_REPOSITORY https://github.com/dooboostore-robotics/srf-engine.git GIT_TAG ${SRF_ENGINE_GIT_TAG} GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(srf_engine)
   endif()
-  add_subdirectory(${SRF_ENGINE_DIR} engine)
 endif()
 get_target_property(SRF_ENGINE_SOURCE_DIR srf_core SOURCE_DIR)
 

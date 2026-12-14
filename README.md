@@ -89,16 +89,13 @@ Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record
 
 ## Build on its own
 
-srf needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine) checked out next to it (or `-DSRF_ENGINE_DIR=/path/to/srf-engine`).
+One command line — srf-engine is taken from a checkout next to this repo (`-DSRF_ENGINE_DIR=…`) or, when there is none, fetched from GitHub on the first configure (`-DSRF_ENGINE_GIT_TAG=main`).
 
 ```bash
-git clone git@github.com:dooboostore-robotics/srf.git
-git clone git@github.com:dooboostore-robotics/srf-engine.git
-cmake -S srf -B srf/build -DCMAKE_BUILD_TYPE=RelWithDebInfo
-cmake --build srf/build -j
-ctest --test-dir srf/build --output-on-failure
-./srf/build/srf --help
-cmake --install srf/build --prefix ~/.local   # → ~/.local/bin/srf
+git clone https://github.com/dooboostore-robotics/srf.git && cd srf
+cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j && ctest --test-dir build --output-on-failure
+./build/srf --help
+cmake --install build --prefix ~/.local   # → ~/.local/bin/srf
 ```
 
 **Whole-stack workspace build**: when [srf-nav](https://github.com/dooboostore-robotics/srf-nav), [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation), [srf-viz](https://github.com/dooboostore-robotics/srf-viz) and/or [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) also sit next to srf (`../srf-nav`, `../srf-manipulation`, `../srf-viz`, `../srf-simulator`, or `-DSRF_NAV_DIR=` / `-DSRF_MANIPULATION_DIR=` / `-DSRF_VIZ_DIR=` / `-DSRF_SIMULATOR_DIR=`), the same build builds them too — one build directory for the whole stack: `build/nav/srf_nav_tests`, `build/manipulation/srf_manipulation_tests`, `build/viz/web/srf_viz_web`, `build/viz/tui/srf_viz_tui`, `build/simulator/srf_simulator`. Options: `SRF_BUILD_TOOLS` (the `srf` command, default ON), `SRF_BUILD_TESTS`, `SRF_SANITIZE=thread|address|undefined`.

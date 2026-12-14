@@ -17,5 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- One-step build: srf-engine is fetched from GitHub when it is not next to the repo (`SRF_ENGINE_GIT_TAG`, default `main`); README quick start in one command line.
 - The engine (`srf::core`) now lives in its own repository, srf-engine, found next to srf or through `-DSRF_ENGINE_DIR`.
 - The viewers (srf-viz), the simulator (srf-simulator), the ROS 2 bridge (ros2-bridge-srf) and the hardware drivers (opencr-srf, lds03-srf, realsense-srf) are separate repositories.
