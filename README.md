@@ -41,6 +41,7 @@ Requirements: CMake 3.25+, a C++20 compiler (GCC 12+ / Clang 15+). Qt6 Widgets f
 
 ```bash
 git clone git@github.com:dooboostore-develop/srf.git
+git clone git@github.com:dooboostore-develop/srf-simulator.git   # optional: simulator, next to srf
 cd srf
 cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build build -j
@@ -50,6 +51,7 @@ ctest --test-dir build --output-on-failure
 ```
 
 - The left window is the simulation's internal **ground truth**; the right window is the **estimate** the robot publishes on topics. The difference shows at a glance how far odometry and filters drift.
+- The simulator is its own repo, [srf-simulator](https://github.com/dooboostore-develop/srf-simulator). srf builds it automatically when it sits next to srf (`../srf-simulator`, or `-DSRF_SIMULATOR_DIR=`); without it, the rest still builds.
 - Without Qt, only the core, simulator physics, web viewer and tests are built.
 - The command-line tool `srf` (`srf bag`, `srf topic`) is built too: `./build/tools/srf/srf`. To put it on your PATH: `cmake --install build --prefix ~/.local` → `~/.local/bin/srf`.
 
@@ -273,7 +275,7 @@ bool inside = srf::nodes::zone_contains(zone, x, y, z);       // 3D test (withou
 | `engine/.../nodes/nav2/` | Navigation: costmap, global planners (Navfn, Theta*, Smac 2D/Hybrid), local controllers (Pure Pursuit, DWB, MPPI, Rotation Shim), behavior tree navigator | [Navigation](documents/engine/nodes/nav2/README.md) |
 | `engine/.../control/` | Hardware control: controller manager, joint state broadcaster, trajectory, forward command and diff drive controllers | [Hardware control](documents/engine/control/README.md) |
 | `engine/.../nodes/moveit/` | Arm motion planning: kinematics, Cartesian/joint-space planners, execution | [Arm planning](documents/engine/nodes/moveit/README.md) |
-| `simulator/` | Simulator core (world, robot, runner, immutable snapshots), Qt ground-truth view, demo app | [Simulator](documents/simulator/README.md) |
+| [srf-simulator](https://github.com/dooboostore-develop/srf-simulator) (separate repo) | Simulator core (world, robot, runner, immutable snapshots), Qt ground-truth view, demo app | [srf-simulator README](https://github.com/dooboostore-develop/srf-simulator#readme) |
 | `viz/qt/` | Qt viewer: TF, URDF meshes, map/costmap, scans, paths, logs, plugin panels, remote mode | [Qt viewer](documents/viz/qt.md) |
 | `viz/web/` | Browser viewer: HTTP + WebSocket gateway (no Qt), JS plugin panels, JSON RPC | [Web viewer](documents/viz/web.md) |
 | `viz/tui/` | Terminal viewer (FTXUI, works over SSH): topics, drive and log tabs, C++ plugins | [Terminal viewer](documents/viz/tui.md) |

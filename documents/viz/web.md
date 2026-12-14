@@ -281,7 +281,7 @@ target_link_libraries(my_viz_web PRIVATE srf::viz_web)
 - [viz overview — Qt / Web / TUI comparison](README.md)
 - [Peer network](../peer-network.md) — how the gateway connects to the robot, tokens
 - [Engine concepts](../engine/README.md) — topics, services, actions, QoS
-- [Simulator](../simulator/README.md) — a demo to view in the web viewer
+- [Simulator (srf-simulator)](https://github.com/dooboostore-develop/srf-simulator#readme) — a demo to view in the web viewer
 
 ## Source locations
 
