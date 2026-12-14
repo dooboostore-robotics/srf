@@ -99,9 +99,12 @@ flowchart TB
 
 ### ControlManager
 
+Every `Context` owns one, already tied to its time source: `context.controls()` (and `context.sensors()` for `Sensor`s). A hardware driver node adds its `Control` there when it is created and removes it when it is destroyed, so an app only creates the driver nodes and calls `start()` once (see the driver repos, e.g. [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf)). You can still create your own `ControlManager` for tests.
+
 | Function | Description |
 |---|---|
-| `add(control, name, read_period, write_period)` | Only before start. Returns `false` on a duplicate name, `read_period ≤ 0` or `write_period < 0` |
+| `add(control, name, read_period, write_period)` | Any time. If already running, calls `on_init` · `on_activate` right away. Returns `false` on a duplicate name, `read_period ≤ 0`, `write_period < 0` or a failed activation |
+| `remove(name)` | Any time. If running, calls `on_deactivate` first. The owner of a `Control` removes it before destroying it |
 | `set_control_hook(hook, period)` | Calls `hook(time, period)` every `period` (between read and write) |
 | `start(run_loop = true)` | Calls `on_init({name, "control", "srf"})` · `on_activate` on every Control. Starts the thread if `run_loop` |
 | `poll(time)` | Runs one iteration (for tests with `run_loop=false`). Returns the failure count |
@@ -212,10 +215,9 @@ srf::control::ControllerManager manager(
 auto cm = std::make_unique<srf::control::ControllerManager>(
     context, "controller_manager", controller_params, *opencr_control);   // Control&
 
-srf::control::ControlManager controls;
-(void)controls.add(*opencr_control, "opencr_control", /*read*/ 0.01, /*write*/ 0.01);
-controls.set_control_hook([&](double t, double p) { cm->update(t, p); }, /*period*/ 0.01);
-(void)controls.start();
+// a driver node (e.g. opencr_srf::OpenCrNode) has already added opencr_control to context.controls()
+context.controls().set_control_hook([&](double t, double p) { cm->update(t, p); }, /*period*/ 0.01);
+(void)context.controls().start();
 ```
 
 ### Writing your own Control

@@ -41,7 +41,7 @@ flowchart LR
 | Document | Contents |
 |---|---|
 | [Tools](tools/README.md) | [srf command (topic · service · bag · discover)](tools/srf-cli.md) · [Record & replay (MCAP)](tools/bag.md) |
-| [Simulator (srf-simulator repo)](https://github.com/dooboostore-develop/srf-simulator#readme) | World · robot · sensors · immutable snapshots · ground-truth view · headless |
+| [Simulator (srf-simulator repo)](https://github.com/dooboostore-robotics/srf-simulator#readme) | World · robot · sensors · immutable snapshots · ground-truth view · headless |
 | [Viewers](viz/README.md) | [Web](viz/web.md) · [Qt](viz/qt.md) · [Terminal (TUI)](viz/tui.md) |
 | [Bridges](bridges/README.md) | [ROS 2 bridge](bridges/ros2.md) |
 | [Performance](benchmarks/README.md) | SRF vs ROS 2 under identical conditions · methodology · result data |
