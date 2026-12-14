@@ -35,7 +35,7 @@ sequenceDiagram
 
 ```bash
 cmake -S srf -B srf/build -DCMAKE_BUILD_TYPE=Release
-cmake --build srf/build --target srf_cli -j          # → srf/build/srf
+cmake --build srf/build --target srf_cli -j 4          # → srf/build/srf
 cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf
 ```
 
@@ -168,7 +168,7 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 
 ## Structure · How it works
 
-- Internally, `srf` creates one `srf::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
+- Internally, `srf` creates one `srf_engine::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
 - It waits 5 seconds for the connection. If it cannot attach, it prints `로봇 HOST:PORT에 연결하지 못했다` ("could not connect to robot HOST:PORT") and exits with code 1.
 - `hz` / `echo` look up the type in the remote topic list (retrying up to 10 times) and subscribe with that type's topic codec. Types without a codec cannot be received — to register your own type, see [bag.md › Recording your own message types](bag.md#recording-your-own-message-types).
 - Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `-h`, `--help`; every other `--option` takes a value after it.

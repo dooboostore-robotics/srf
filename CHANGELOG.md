@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The engine is now `srf_engine` (`srf_engine/...`, `srf_engine::`, `srf_engine::srf_engine`); the bag library keeps `srf/bag/`, `srf::bag` and the `srf::bag` target — the `srf` name belongs to this repo (ROS-style: repo name = include folder = namespace = CMake target). Wire, topic, service and action names are unchanged.
 - One-step build: srf-engine is fetched from GitHub when it is not next to the repo (`SRF_ENGINE_GIT_TAG`, default `main`); README quick start in one command line.
 - The engine (`srf::core`) now lives in its own repository, srf-engine, found next to srf or through `-DSRF_ENGINE_DIR`.
 - The viewers (srf-viz), the simulator (srf-simulator), the ROS 2 bridge (ros2-bridge-srf) and the hardware drivers (opencr-srf, lds03-srf, realsense-srf) are separate repositories.

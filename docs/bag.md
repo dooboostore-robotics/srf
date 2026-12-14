@@ -29,7 +29,7 @@ flowchart LR
 
 ```bash
 cmake -S srf -B srf/build -DCMAKE_BUILD_TYPE=Release
-cmake --build srf/build --target srf_cli -j          # → srf/build/srf
+cmake --build srf/build --target srf_cli -j 4          # → srf/build/srf
 cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (just `srf` if ~/.local/bin is on your PATH)
 ```
 
@@ -111,11 +111,11 @@ srf::bag::RecorderOptions bag;
 bag.path = "/data/run1.mcap";
 bag.topics = {"scan", "odom", "tf", "rosout"};   // empty = all
 
-srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::bag::Recorder>(bag)));
+srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(bag)));
 ```
 
 ```cmake
-target_link_libraries(my_robot PRIVATE srf::core srf::bag)
+target_link_libraries(my_robot PRIVATE srf_engine::srf_engine srf::bag)
 ```
 
 - It starts before the nodes, so `map`, `tf_static` and `robot_description` published while nodes are being created are captured too.
@@ -135,7 +135,7 @@ play.drive_clock = true;           // if the Context uses SimulatedTimeSource, n
 
 auto player = std::make_unique<srf::bag::Player>(play);
 auto* p = player.get();
-srf::App app(make_slam_nodes, sim_time_options, srf::extensions(std::move(player)));
+srf_engine::App app(make_slam_nodes, sim_time_options, srf_engine::extensions(std::move(player)));
 p->wait_finished();
 ```
 
@@ -156,10 +156,10 @@ Recording, replay and networking only handle types in the topic codec table (bui
 struct BatteryState { double voltage = 0; double percent = 0; };
 SRF_MESSAGE_NAME(BatteryState, "my_robot/BatteryState")   // global scope
 
-srf::net::register_topic_type<BatteryState>(
+srf_engine::net::register_topic_type<BatteryState>(
     64,  // transport ID: one of 64–255 (must match across peers; 1–63 are reserved by SRF)
-    [](srf::net::RpcWriter& w, const BatteryState& m) { w.f64(m.voltage); w.f64(m.percent); },
-    [](srf::net::RpcReader& r, BatteryState& m) { m.voltage = r.f64(); m.percent = r.f64(); return true; },
+    [](srf_engine::net::RpcWriter& w, const BatteryState& m) { w.f64(m.voltage); w.f64(m.percent); },
+    [](srf_engine::net::RpcReader& r, BatteryState& m) { m.voltage = r.f64(); m.percent = r.f64(); return true; },
     [](std::string& json, const BatteryState& m) {   // optional: for srf bag export
       json += "{\"voltage\":" + std::to_string(m.voltage) + ",\"percent\":" + std::to_string(m.percent) + "}";
     });
