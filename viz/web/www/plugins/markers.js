@@ -43,6 +43,12 @@ function footprint(zone) {
   }));
 }
 
+// 부피가 있는 마커 (scale x·y·z) 크기 — Camera 형태 라벨과 같은 꼴 " 17×7×4 cm"
+function sizeText(marker) {
+  const s = marker.scale || {};
+  return s.x > 0 && s.y > 0 && s.z > 0 ? ` ${[s.x, s.y, s.z].map((v) => (v * 100).toFixed(0)).join('×')} cm` : '';
+}
+
 function propertiesText(properties) {
   return Object.entries(properties || {}).map(([k, v]) => `${k}=${v}`).join('; ');
 }
@@ -375,7 +381,7 @@ export function init(host) {
         // 종류 (properties.class — 확인해 적은 것) · lock on (properties.locked) 도 라벨에
         const klass = marker.properties?.class ? ` ${marker.properties.class}` : '';
         const lock = marker.properties?.locked === 'yes' ? '🔒 ' : '';
-        ctx.fillText(`${lock}${marker.name}${klass}${z}${how}`, p.x + radius + 4, p.y - radius - 2);
+        ctx.fillText(`${lock}${marker.name}${klass}${sizeText(marker)}${z}${how}`, p.x + radius + 4, p.y - radius - 2);
       }
     },
     draw3d(ctx, { project3d }) {
@@ -419,7 +425,7 @@ export function init(host) {
           ctx.fill();
           ctx.fillStyle = '#e8eef8';
           ctx.font = '11px system-ui';
-          ctx.fillText(marker.name, s.x + 6, s.y - 6);
+          ctx.fillText(`${marker.name}${sizeText(marker)}`, s.x + 6, s.y - 6);
         }
       }
     },
