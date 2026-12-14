@@ -40,9 +40,9 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 | Repo | What it is |
 |---|---|
 | **srf** (this repo) | The `srf` command (`topic` · `service` · `bag` · `discover`), the `srf::bag` record/replay library, and the family docs |
-| [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | The core library `srf::core`: nodes, topics + QoS, executor, TF, PeerNetwork and the built-in nodes (SLAM, maps, exploration, control) — start here to write nodes |
-| [srf-nav](https://github.com/dooboostore-robotics/srf-nav) | Navigation `srf::nav`: Nav2-style stack (costmaps, planners, controllers, behaviors, BT navigator), navigator, velocity smoother, collision monitor |
-| [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) | Arm `srf::manipulation`: MoveIt-style planning (move_group, kinematics, planners, execution), arm servo, URDF arm chain |
+| [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | The core library `srf::core`: nodes, topics + QoS, executor, TF, PeerNetwork and the built-in nodes (SLAM, map files and markers, control) — start here to write nodes |
+| [srf-nav](https://github.com/dooboostore-robotics/srf-nav) | Navigation `srf::nav`: Nav2-style stack (costmaps, planners, controllers, behaviors, BT navigator), navigator, velocity smoother, collision monitor, map server / saver / catalog, frontier exploration, the nav2 messages; navigation and map panels for the viewers |
+| [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) | Arm `srf::manipulation`: MoveIt-style planning (move_group, kinematics, planners, execution), arm servo, URDF arm chain, the moveit messages; a manipulator panel for the Qt viewer |
 | [srf-viz](https://github.com/dooboostore-robotics/srf-viz) | Viewers that attach to a robot over the network: Qt (3D/2D), web (browser), terminal (SSH) |
 | [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) | Floor-plane simulator (world, robot, sensors, ground-truth view) that runs the same robot code |
 | [ros2-bridge-srf](https://github.com/dooboostore-robotics/ros2-bridge-srf) | Optional ROS 2 bridge (rviz2, nav2, `ros2 topic`), built only in a ROS environment |
