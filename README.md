@@ -49,17 +49,111 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 | [opencr-srf](https://github.com/dooboostore-robotics/opencr-srf) · [lds03-srf](https://github.com/dooboostore-robotics/lds03-srf) · [realsense-srf](https://github.com/dooboostore-robotics/realsense-srf) | Hardware drivers: ROBOTIS OpenCR board (+ firmware), LDS-03 lidar, Intel RealSense D400 camera |
 | [srf-examples](https://github.com/dooboostore-robotics/srf-examples) | Complete robot workspaces that pull all of the above in as submodules |
 
-## Quick start
+## Getting started
 
-Requirements: CMake 3.25+, a C++20 compiler (GCC 12+ / Clang 15+). Qt6 Widgets for the GUI.
+This builds the `srf` command and `srf::bag` on their own. To see a whole robot running in the simulator instead, follow the [srf-examples Getting started](https://github.com/dooboostore-robotics/srf-examples#getting-started).
+
+Copy the blocks in order. Each one was run as written on macOS and on clean Ubuntu 24.04 and 26.04 machines.
+
+### 1. Prerequisites
+
+CMake 3.25 or newer, a C++20 compiler, git and zlib. zstd is optional (compressed bags with `--compress`).
+
+**macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh):
 
 ```bash
-git clone git@github.com:dooboostore-robotics/srf-examples.git srf-examples
-cd srf-examples && git submodule update --init
-cd recycling-ws && ./build.sh && ./run-simulator-vizweb.sh
+xcode-select --install
+brew install cmake zstd
 ```
 
-This builds a complete robot (engine, simulator, viewers and the robot's own nodes) and starts it in the simulator with the web viewer. See the [srf-examples README](https://github.com/dooboostore-robotics/srf-examples#readme) for the workspaces and their scripts.
+**Ubuntu 24.04 / 26.04**:
+
+```bash
+sudo apt update && sudo apt install -y build-essential cmake git zlib1g-dev libzstd-dev
+```
+
+Tested with Apple Clang 21 (Xcode 27) + CMake 3.28 on macOS, GCC 13 + CMake 3.28 (Ubuntu 24.04) and GCC 15 + CMake 4.2 (Ubuntu 26.04).
+
+### 2. Get the source
+
+```bash
+git clone https://github.com/dooboostore-robotics/srf.git && cd srf
+```
+
+### 3. Configure
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+```
+
+srf needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine). If a checkout sits next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) it is used; otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. Without zstd it prints `srf bag: zstd not found — recording without compression` and carries on. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
+
+### 4. Build
+
+```bash
+cmake --build build -j
+```
+
+### 5. Test
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+You should see `100% tests passed, 0 tests failed out of 2` (`srf_bag_tests` and the engine's `srf_core_tests`).
+
+### 6. Try it
+
+```bash
+./build/srf --help
+```
+
+It lists the sub-commands — `bag record / play / info / export / report`, `topic list / hz / echo`, `service call`, `discover`. Point them at a running robot with `--robot HOST:PORT` (the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000` is one). To put `srf` on your `PATH`: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
+
+### 7. Use it in your project
+
+Link `srf::bag` to record inside your robot process. With CMake's FetchContent (srf-engine comes along unless your project already has `srf::core`):
+
+```cmake
+cmake_minimum_required(VERSION 3.25)
+project(my_robot LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+
+include(FetchContent)
+set(SRF_BUILD_TOOLS OFF)   # only the library, not the srf command
+FetchContent_Declare(srf GIT_REPOSITORY https://github.com/dooboostore-robotics/srf.git GIT_TAG main GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(srf)
+
+add_executable(my_robot main.cpp)
+target_link_libraries(my_robot PRIVATE srf::bag)
+```
+
+Or as git submodules next to each other under `libs/` (what [srf-examples](https://github.com/dooboostore-robotics/srf-examples) does), engine first:
+
+```bash
+git submodule add https://github.com/dooboostore-robotics/srf-engine.git libs/srf-engine
+git submodule add https://github.com/dooboostore-robotics/srf.git libs/srf
+```
+
+```cmake
+add_subdirectory(libs/srf-engine)
+add_subdirectory(libs/srf)
+target_link_libraries(my_robot PRIVATE srf::bag)
+```
+
+`GIT_TAG main` follows the latest commit; pin a commit hash for reproducible builds.
+
+### 8. Troubleshooting
+
+- **`CMake 3.25 or higher is required`** — your CMake is too old (Ubuntu 22.04 ships 3.22). Install a newer one from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
+- **The first configure hangs or fails at `srf_engine`** — it is cloning srf-engine from GitHub. Check the network/proxy, or clone it yourself next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) and configure again.
+- **`srf bag: zstd not found`** — only a notice; install `zstd` (macOS) / `libzstd-dev` (Ubuntu) and configure again if you want `--compress`.
+- **`srf topic …` / `srf discover` find nothing** — no robot is listening at `--robot` (default `127.0.0.1:9000`); start the robot app with a server port first.
+- **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
+
+## Whole-stack workspace build
+
+When [srf-nav](https://github.com/dooboostore-robotics/srf-nav), [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation), [srf-viz](https://github.com/dooboostore-robotics/srf-viz) and/or [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) also sit next to srf (`../srf-nav`, `../srf-manipulation`, `../srf-viz`, `../srf-simulator`, or `-DSRF_NAV_DIR=` / `-DSRF_MANIPULATION_DIR=` / `-DSRF_VIZ_DIR=` / `-DSRF_SIMULATOR_DIR=`), the same build builds them too — one build directory for the whole stack: `build/nav/srf_nav_tests`, `build/manipulation/srf_manipulation_tests`, `build/viz/web/srf_viz_web`, `build/viz/tui/srf_viz_tui`, `build/simulator/srf_simulator`. Options: `SRF_BUILD_TOOLS` (the `srf` command, default ON), `SRF_BUILD_TESTS`, `SRF_SANITIZE=thread|address|undefined`.
 
 ## The srf command
 
@@ -86,19 +180,6 @@ srf bag report run1.mcap -o report.html                  # summary report
 ```
 
 Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record inside the robot process instead (nothing is lost when WiFi drops), add the `srf::bag::Recorder` extension to your `srf::App` and link `srf::bag`. Details in [docs/bag.md](docs/bag.md).
-
-## Build on its own
-
-One command line — srf-engine is taken from a checkout next to this repo (`-DSRF_ENGINE_DIR=…`) or, when there is none, fetched from GitHub on the first configure (`-DSRF_ENGINE_GIT_TAG=main`).
-
-```bash
-git clone https://github.com/dooboostore-robotics/srf.git && cd srf
-cmake -S . -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo && cmake --build build -j && ctest --test-dir build --output-on-failure
-./build/srf --help
-cmake --install build --prefix ~/.local   # → ~/.local/bin/srf
-```
-
-**Whole-stack workspace build**: when [srf-nav](https://github.com/dooboostore-robotics/srf-nav), [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation), [srf-viz](https://github.com/dooboostore-robotics/srf-viz) and/or [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) also sit next to srf (`../srf-nav`, `../srf-manipulation`, `../srf-viz`, `../srf-simulator`, or `-DSRF_NAV_DIR=` / `-DSRF_MANIPULATION_DIR=` / `-DSRF_VIZ_DIR=` / `-DSRF_SIMULATOR_DIR=`), the same build builds them too — one build directory for the whole stack: `build/nav/srf_nav_tests`, `build/manipulation/srf_manipulation_tests`, `build/viz/web/srf_viz_web`, `build/viz/tui/srf_viz_tui`, `build/simulator/srf_simulator`. Options: `SRF_BUILD_TOOLS` (the `srf` command, default ON), `SRF_BUILD_TESTS`, `SRF_SANITIZE=thread|address|undefined`.
 
 ## Layout
 
