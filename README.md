@@ -150,6 +150,7 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 - **`srf bag: zstd not found`** — only a notice; install `zstd` (macOS) / `libzstd-dev` (Ubuntu) and configure again if you want `--compress`.
 - **`srf topic …` / `srf discover` find nothing** — no robot is listening at `--robot` (default `127.0.0.1:9000`); start the robot app with a server port first.
 - **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
+- **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once. Use `cmake --build build -j 4`, or configure with `-G Ninja`, which picks a sensible number by itself.
 
 ## Whole-stack workspace build
 
