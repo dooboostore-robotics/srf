@@ -3,7 +3,7 @@
 
 namespace srf::cli {
 
-int bag_play(const Args& args) {
+int bag_play(const srf_engine::Args& args) {
   if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag play FILE... [--robot HOST:PORT] [--rate R] [--loop] [--topics a,b]\n");
     return 2;
@@ -19,7 +19,7 @@ int bag_play(const Args& args) {
   options.start_when = [&] { return connected.load(); };
   auto player = std::make_unique<srf::bag::Player>(options);
   auto* player_ptr = player.get();
-  srf::App app(nullptr, peer_options(args, "srf_bag_play"), srf::extensions(std::move(player)));
+  srf_engine::App app(nullptr, peer_options(args, "srf_bag_play"), srf_engine::extensions(std::move(player)));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }

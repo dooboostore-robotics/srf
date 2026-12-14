@@ -1,6 +1,6 @@
 #include "common.hpp"
 
-#include "srf/util/env.hpp"
+#include "srf_engine/util/env.hpp"
 
 #include <cctype>
 
@@ -8,8 +8,8 @@ namespace srf::cli {
 
 std::atomic<bool> g_stop{false};
 
-std::string robot_address(const Args& args) {
-  const std::string robot = args.get("--robot", srf::env::get("SRF_ROBOT", "127.0.0.1:9000"));
+std::string robot_address(const srf_engine::Args& args) {
+  const std::string robot = args.get("--robot", srf_engine::env::get("SRF_ROBOT", "127.0.0.1:9000"));
   if (robot != "auto") {
     return robot;
   }
@@ -18,7 +18,7 @@ std::string robot_address(const Args& args) {
   if (!discovered.empty()) {
     return discovered;
   }
-  const auto found = srf::net::discover(2.0);
+  const auto found = srf_engine::net::discover(2.0);
   if (found.size() == 1) {
     std::fprintf(stderr, "srf: 찾음 %s (%s:%u)\n", found[0].name.c_str(), found[0].host.c_str(),
                  static_cast<unsigned>(found[0].port));
@@ -45,17 +45,17 @@ std::vector<std::string> split_commas(const std::string& text) {
   return items;
 }
 
-srf::Context::Options peer_options(const Args& args, const std::string& name) {
-  srf::Context::Options options;
+srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name) {
+  srf_engine::Context::Options options;
   options.name = name;
   options.network.name = name;
   options.network.servers = {robot_address(args)};
-  options.network.token = args.get("--token", srf::env::get("SRF_TOKEN", ""));
+  options.network.token = args.get("--token", srf_engine::env::get("SRF_TOKEN", ""));
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
   return options;
 }
 
-bool wait_connected(srf::Context& context, const std::string& robot, double seconds) {
+bool wait_connected(srf_engine::Context& context, const std::string& robot, double seconds) {
   const auto deadline = Clock::now() + std::chrono::duration<double>(seconds);
   while (Clock::now() < deadline && !g_stop.load()) {
     if (!context.peer_network()->peer_endpoints().empty()) {
@@ -67,17 +67,17 @@ bool wait_connected(srf::Context& context, const std::string& robot, double seco
   return false;
 }
 
-std::map<std::string, std::string> remote_topics(srf::Context& context) {
+std::map<std::string, std::string> remote_topics(srf_engine::Context& context) {
   context.peer_network()->request_remote_topics();
   std::this_thread::sleep_for(std::chrono::milliseconds(200));
   return context.peer_network()->remote_topics();
 }
 
-const srf::net::TopicType* resolve(srf::Context& context, const std::string& topic) {
+const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic) {
   for (int attempt = 0; attempt < 10 && !g_stop.load(); ++attempt) {
     const auto topics = remote_topics(context);
     if (const auto found = topics.find(topic); found != topics.end()) {
-      const auto* codec = srf::net::find_topic_type(found->second);
+      const auto* codec = srf_engine::net::find_topic_type(found->second);
       if (codec == nullptr) {
         std::fprintf(stderr, "srf: '%s'(%s)는 원격으로 받을 수 없는 타입이다\n", topic.c_str(), found->second.c_str());
       }

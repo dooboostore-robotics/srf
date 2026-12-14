@@ -12,14 +12,14 @@
 #include <unordered_set>
 #include <vector>
 
-#include "srf/extension.hpp"
-#include "srf/qos.hpp"
+#include "srf_engine/extension.hpp"
+#include "srf_engine/qos.hpp"
 
-namespace srf {
-namespace net {
+namespace srf_engine::net {
 struct TopicType;
 }
-namespace bag {
+
+namespace srf::bag {
 
 class Writer;
 
@@ -39,13 +39,13 @@ struct RecorderOptions {
 // 발행한 스레드는 메시지 포인터(shared_ptr<const T>)를 큐에 넣기만 한다 (복사·인코딩 없음).
 // 인코딩(topic_codec)과 파일 쓰기는 기록 스레드가 한다. 밀리면 로봇을 막지 않고 버린 개수를 센다.
 //
-//   srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::bag::Recorder>(opts)));
-class Recorder final : public srf::Extension {
+//   srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(opts)));
+class Recorder final : public srf_engine::Extension {
  public:
   explicit Recorder(RecorderOptions options);
   ~Recorder() override;
 
-  void start(Context& context) override;
+  void start(srf_engine::Context& context) override;
   void shutdown() override;
 
   struct Stats {
@@ -61,19 +61,19 @@ class Recorder final : public srf::Extension {
  private:
   struct Item {
     std::string topic;
-    const net::TopicType* codec = nullptr;
+    const srf_engine::net::TopicType* codec = nullptr;
     std::shared_ptr<const void> message;
-    QoS qos;
+    srf_engine::QoS qos;
     std::uint64_t time_ns = 0;
   };
 
-  void on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, QoS qos);
+  void on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos);
   void run();
   std::string file_path(std::size_t index) const;
 
   RecorderOptions options_;
   std::unordered_set<std::string> filter_;
-  Context* context_ = nullptr;
+  srf_engine::Context* context_ = nullptr;
   std::uint64_t hook_id_ = 0;
   std::unique_ptr<Writer> writer_;
   std::thread thread_;
@@ -88,5 +88,4 @@ class Recorder final : public srf::Extension {
   std::vector<std::string> files_;  // mutex_
 };
 
-}  // namespace bag
-}  // namespace srf
+}  // namespace srf::bag

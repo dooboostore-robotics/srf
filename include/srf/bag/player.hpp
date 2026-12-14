@@ -9,7 +9,7 @@
 #include <thread>
 #include <vector>
 
-#include "srf/extension.hpp"
+#include "srf_engine/extension.hpp"
 
 namespace srf::bag {
 
@@ -30,14 +30,14 @@ struct PlayerOptions {
 // MCAP 파일을 읽어 원래 시각 간격과 QoS로 토픽에 다시 발행한다.
 // 노드를 다 만든 뒤(ready) 시작하므로 구독자가 첫 메시지부터 받는다.
 //
-//   srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::bag::Player>(opts)));
+//   srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<srf::bag::Player>(opts)));
 //   app_player->wait_finished();
-class Player final : public srf::Extension {
+class Player final : public srf_engine::Extension {
  public:
   explicit Player(PlayerOptions options);
   ~Player() override;
 
-  void start(Context& context) override;
+  void start(srf_engine::Context& context) override;
   void ready() override;
   void shutdown() override;
 
@@ -49,7 +49,7 @@ class Player final : public srf::Extension {
   void run();
 
   PlayerOptions options_;
-  Context* context_ = nullptr;
+  srf_engine::Context* context_ = nullptr;
   std::thread thread_;
   std::atomic<bool> stopping_{false};
   std::atomic<bool> finished_{false};

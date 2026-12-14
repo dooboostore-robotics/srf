@@ -38,7 +38,7 @@ int main(int argc, char** argv) {
   std::signal(SIGINT, [](int) { g_stop = true; });
   std::signal(SIGTERM, [](int) { g_stop = true; });
   if (argc >= 2 && std::string(argv[1]) == "discover") {
-    return discover_command(srf::Args(std::vector<std::string>(argv + 2, argv + argc), kFlags, argv[0]));
+    return discover_command(srf_engine::Args(std::vector<std::string>(argv + 2, argv + argc), kFlags, argv[0]));
   }
   if (argc < 3) {
     std::fputs(kUsage, argc >= 2 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help") ? stdout : stderr);
@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
   }
   const std::string group = argv[1];
   const std::string command = argv[2];
-  const srf::Args args(std::vector<std::string>(argv + 3, argv + argc), kFlags, argv[0]);
+  const srf_engine::Args args(std::vector<std::string>(argv + 3, argv + argc), kFlags, argv[0]);
   try {
     if (group == "bag" && command == "record") {
       return bag_record(args);

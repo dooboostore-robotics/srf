@@ -3,9 +3,9 @@
 namespace srf::cli {
 
 // srf discover — 같은 네트워크에서 알림(UDP 비콘)을 보내는 SRF 앱 목록.
-int discover_command(const Args& args) {
+int discover_command(const srf_engine::Args& args) {
   const double seconds = std::stod(args.get("--seconds", "2"));
-  const auto found = srf::net::discover(seconds);
+  const auto found = srf_engine::net::discover(seconds);
   if (found.empty()) {
     std::printf("찾지 못했다 (%.0f초). 같은 네트워크인지, 로봇 앱이 --port로 대기 중인지 확인하라.\n", seconds);
     return 1;

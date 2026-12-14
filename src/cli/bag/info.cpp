@@ -3,7 +3,7 @@
 
 namespace srf::cli {
 
-int bag_info(const Args& args) {
+int bag_info(const srf_engine::Args& args) {
   if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag info FILE...\n");
     return 2;
@@ -35,7 +35,7 @@ int bag_info(const Args& args) {
   if (!s.log_levels.empty()) {
     std::printf("\nlogs:     ");
     for (const auto& [level, count] : s.log_levels) {
-      std::printf(" %s %d", std::string(srf::log_level_name(static_cast<srf::LogLevel>(level))).c_str(), count);
+      std::printf(" %s %d", std::string(srf_engine::log_level_name(static_cast<srf_engine::LogLevel>(level))).c_str(), count);
     }
     std::printf("\n");
   }

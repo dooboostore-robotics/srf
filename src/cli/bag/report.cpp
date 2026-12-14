@@ -81,7 +81,7 @@ std::string trajectory_svg(const std::vector<std::pair<double, double>>& points)
 
 }  // namespace
 
-int bag_report(const Args& args) {
+int bag_report(const srf_engine::Args& args) {
   const std::string output = args.get("-o", args.get("--output", "report.html"));
   if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf bag report FILE... [-o report.html]\n");
@@ -153,7 +153,7 @@ int bag_report(const Args& args) {
       char stamp[32];
       std::snprintf(stamp, sizeof(stamp), "%.3f", w.stamp);
       body << "<tr class=\"" << (w.level >= 40 ? "error" : "warn") << "\"><td class=\"num\">" << stamp << "</td><td>"
-           << html(srf::log_level_name(static_cast<srf::LogLevel>(w.level))) << "</td><td>" << html(w.name)
+           << html(srf_engine::log_level_name(static_cast<srf_engine::LogLevel>(w.level))) << "</td><td>" << html(w.name)
            << "</td><td>" << html(w.message) << "</td><td class=\"muted\">"
            << html(std::filesystem::path(w.file).filename().string()) << ":" << w.line << "</td></tr>";
     }

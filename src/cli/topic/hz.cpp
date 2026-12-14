@@ -2,14 +2,14 @@
 
 namespace srf::cli {
 
-int topic_hz(const Args& args) {
+int topic_hz(const srf_engine::Args& args) {
   if (args.positional().empty()) {
     std::fprintf(stderr, "usage: srf topic hz TOPIC [--robot HOST:PORT]\n");
     return 2;
   }
   const std::string robot = robot_address(args);
   const std::string topic = args.positional()[0];
-  srf::App app(nullptr, peer_options(args, "srf_topic"));
+  srf_engine::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }
@@ -22,7 +22,7 @@ int topic_hz(const Args& args) {
   auto subscription = codec->subscribe(app.context().topics(), topic, [&](const void*) {
     std::lock_guard<std::mutex> lock(mutex);
     arrivals.push_back(Clock::now());
-  }, srf::QOS_KEEP_ALL);
+  }, srf_engine::QOS_KEEP_ALL);
   while (!g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     std::vector<Clock::time_point> window;

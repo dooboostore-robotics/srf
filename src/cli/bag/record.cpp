@@ -3,7 +3,7 @@
 
 namespace srf::cli {
 
-int bag_record(const Args& args) {
+int bag_record(const srf_engine::Args& args) {
   const std::string path = args.get("-o", args.get("--output"));
   const bool all = args.flag("-a");
   if (path.empty() || (!all && args.positional().empty())) {
@@ -21,14 +21,14 @@ int bag_record(const Args& args) {
   recorder_options.topics = all ? std::vector<std::string>{} : args.positional();
   auto recorder = std::make_unique<srf::bag::Recorder>(recorder_options);
   auto* recorder_ptr = recorder.get();
-  srf::App app(nullptr, peer_options(args, "srf_bag_record"), srf::extensions(std::move(recorder)));
+  srf_engine::App app(nullptr, peer_options(args, "srf_bag_record"), srf_engine::extensions(std::move(recorder)));
   if (!wait_connected(app.context(), robot)) {
     return 1;
   }
   // 로봇이 이 토픽들을 보내도록 구독한다 (콜백은 비어 있고, 녹화는 Recorder의 탭이 한다).
   const auto topics = args.positional();
   const std::set<std::string> wanted(topics.begin(), topics.end());
-  std::map<std::string, std::shared_ptr<srf::detail::SubscriptionBase>> subscriptions;
+  std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> subscriptions;
   const auto start = Clock::now();
   auto last_refresh = Clock::time_point{};
   while (!g_stop.load()) {
@@ -38,11 +38,11 @@ int bag_record(const Args& args) {
         if (subscriptions.count(topic) != 0 || (!all && wanted.count(topic) == 0)) {
           continue;
         }
-        const auto* codec = srf::net::find_topic_type(type);
+        const auto* codec = srf_engine::net::find_topic_type(type);
         if (codec == nullptr) {
           continue;  // 코덱이 없는 타입은 담을 수 없다 (info에 unsupported로 나온다)
         }
-        subscriptions[topic] = codec->subscribe(app.context().topics(), topic, [](const void*) {}, srf::QOS_KEEP_ALL);
+        subscriptions[topic] = codec->subscribe(app.context().topics(), topic, [](const void*) {}, srf_engine::QOS_KEEP_ALL);
       }
     }
     const auto stats = recorder_ptr->stats();

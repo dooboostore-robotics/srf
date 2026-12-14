@@ -4,8 +4,8 @@
 #include <filesystem>
 
 #include "srf/bag/mcap.hpp"
-#include "srf/msgs.hpp"
-#include "srf/net/topic_codec.hpp"
+#include "srf_engine/msgs.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 
 namespace srf::cli {
 
@@ -14,8 +14,8 @@ BagSummary summarize(const std::vector<std::string>& paths) {
   summary.files = paths;
   std::map<std::pair<std::string, std::string>, std::size_t> index;  // (토픽, 타입) → topics의 자리
   std::vector<std::vector<std::uint64_t>> times;
-  const auto* log_codec = srf::net::find_topic_type("rcl_interfaces/Log");
-  const auto* odom_codec = srf::net::find_topic_type("nav_msgs/Odometry");
+  const auto* log_codec = srf_engine::net::find_topic_type("rcl_interfaces/Log");
+  const auto* odom_codec = srf_engine::net::find_topic_type("nav_msgs/Odometry");
   std::vector<std::pair<double, double>> trajectory;
   for (const auto& path : paths) {
     summary.file_bytes += std::filesystem::file_size(path);
@@ -42,7 +42,7 @@ BagSummary summarize(const std::vector<std::string>& paths) {
       ++summary.total;
       if (log_codec != nullptr && channel.type == log_codec->name) {
         if (auto decoded = log_codec->decode(message.data.data(), message.data.size())) {
-          const auto& log = *static_cast<const srf::msgs::Log*>(decoded.get());
+          const auto& log = *static_cast<const srf_engine::msgs::Log*>(decoded.get());
           ++summary.log_levels[log.level];
           if (log.level >= 30 && summary.warnings.size() < 1000) {
             summary.warnings.push_back(LogEntry{log.stamp, log.level, log.name, log.msg, log.file, log.line});
@@ -53,7 +53,7 @@ BagSummary summarize(const std::vector<std::string>& paths) {
           (summary.trajectory_topic.empty() || summary.trajectory_topic == channel.topic)) {
         if (auto decoded = odom_codec->decode(message.data.data(), message.data.size())) {
           summary.trajectory_topic = channel.topic;
-          const auto& odom = *static_cast<const srf::msgs::Odometry*>(decoded.get());
+          const auto& odom = *static_cast<const srf_engine::msgs::Odometry*>(decoded.get());
           trajectory.emplace_back(odom.pose.pose.position.x, odom.pose.pose.position.y);
         }
       }

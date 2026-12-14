@@ -142,7 +142,7 @@ struct CsvFile {
 
 }  // namespace
 
-int bag_export(const Args& args) {
+int bag_export(const srf_engine::Args& args) {
   const std::string format = args.get("--format", "jsonl");
   const std::string output = args.get("-o", args.get("--output"));
   if (format == "ros2") {
@@ -184,7 +184,7 @@ int bag_export(const Args& args) {
       if (!filter.empty() && filter.count(channel.topic) == 0) {
         continue;
       }
-      const auto* codec = srf::net::find_topic_type(channel.type);
+      const auto* codec = srf_engine::net::find_topic_type(channel.type);
       if (codec == nullptr || codec->to_json == nullptr || channel.message_encoding != "srf") {
         ++skipped[channel.type];
         continue;

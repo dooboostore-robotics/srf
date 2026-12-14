@@ -9,9 +9,9 @@
 #include <utility>
 
 #include "srf/bag/mcap.hpp"
-#include "srf/context.hpp"
-#include "srf/log/log.hpp"
-#include "srf/net/topic_codec.hpp"
+#include "srf_engine/context.hpp"
+#include "srf_engine/log/log.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 
 namespace srf::bag {
 
@@ -20,17 +20,17 @@ Recorder::Recorder(RecorderOptions options)
 
 Recorder::~Recorder() { shutdown(); }
 
-void Recorder::start(Context& context) {
+void Recorder::start(srf_engine::Context& context) {
   context_ = &context;
   files_.push_back(file_path(0));
   writer_ = std::make_unique<Writer>(files_.back(), options_.compress ? Compression::Zstd : Compression::None);
   thread_ = std::thread([this] { run(); });
   hook_id_ = context.topics().add_publish_hook(
-      [this](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, QoS qos) {
+      [this](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos) {
         on_publish(topic, type, message, qos);
       });
   if (!options_.quiet) {
-    system_log(LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),
+    system_log(srf_engine::LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),
                filter_.empty() ? "all topics" : (std::to_string(filter_.size()) + " topics").c_str(),
                options_.compress ? ", zstd" : "",
                options_.max_bytes > 0 || options_.max_duration > 0.0 ? ", split" : "");
@@ -39,11 +39,11 @@ void Recorder::start(Context& context) {
 
 // 발행한 스레드에서 동기로 불린다: 포인터만 큐에 넣고 바로 돌아간다.
 void Recorder::on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message,
-                          QoS qos) {
+                          srf_engine::QoS qos) {
   if (!filter_.empty() && filter_.count(topic) == 0) {
     return;
   }
-  const net::TopicType* codec = net::find_topic_type(type);
+  const srf_engine::net::TopicType* codec = srf_engine::net::find_topic_type(type);
   if (codec == nullptr) {
     unsupported_.fetch_add(1, std::memory_order_relaxed);
     return;
@@ -79,7 +79,7 @@ std::string Recorder::file_path(std::size_t index) const {
 }
 
 void Recorder::run() {
-  using Key = std::pair<std::string, const net::TopicType*>;
+  using Key = std::pair<std::string, const srf_engine::net::TopicType*>;
   struct Latched {
     std::size_t depth = 1;
     Metadata metadata;
@@ -90,7 +90,7 @@ void Recorder::run() {
   std::uint64_t file_start = 0;
   bool file_has_message = false;
   std::uint64_t closed_bytes = 0;
-  net::RpcWriter buffer;
+  srf_engine::net::RpcWriter buffer;
   std::deque<Item> batch;
   const auto rotate = [&] {
     closed_bytes += writer_->bytes();
@@ -112,7 +112,7 @@ void Recorder::run() {
       }
     }
     if (!options_.quiet) {
-      system_log(LogLevel::Info, "srf.bag", "split → %s", next.c_str());
+      system_log(srf_engine::LogLevel::Info, "srf.bag", "split → %s", next.c_str());
     }
   };
   for (;;) {
@@ -182,7 +182,7 @@ void Recorder::shutdown() {
   bytes_.store(bytes_.load() - std::min(bytes_.load(), before) + writer_->bytes(), std::memory_order_relaxed);
   if (!options_.quiet) {
     const Stats s = stats();
-    system_log(LogLevel::Info, "srf.bag", "closed %s: %llu messages, %.1f MB, %zu file(s), dropped %llu, unsupported %llu",
+    system_log(srf_engine::LogLevel::Info, "srf.bag", "closed %s: %llu messages, %.1f MB, %zu file(s), dropped %llu, unsupported %llu",
                options_.path.c_str(), static_cast<unsigned long long>(s.recorded), static_cast<double>(s.bytes) / 1e6,
                s.files, static_cast<unsigned long long>(s.dropped), static_cast<unsigned long long>(s.unsupported));
   }
