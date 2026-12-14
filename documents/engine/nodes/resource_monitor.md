@@ -1,6 +1,6 @@
-# resource_monitor — 장비 자원 상태
+# resource_monitor — machine resource status
 
-이 장비(와 이 프로세스)의 **CPU · RAM · swap · 온도 · load · GPU** 를 주기적으로 `diagnostics` 로 낸다. 센서·로봇 상태가 같은 토픽에 각자 내는 것과 같은 방식이라 viz 의 Diagnostics 탭에도 그대로 보이고, 전용 화면은 viz 의 `resources` 플러그인(web · TUI · Qt)이다.
+Periodically publishes this machine's (and this process's) **CPU, RAM, swap, temperature, load, and GPU** on `diagnostics`. It works the same way sensors and robot status each publish to that topic, so the data shows up in viz's Diagnostics tab as is; the dedicated view is viz's `resources` plugin (web, TUI, Qt).
 
 ```cpp
 #include "srf/nodes/resource_monitor.hpp"
@@ -9,24 +9,24 @@ srf::nodes::ResourceMonitor monitor(context, "diagnostics", /*period=*/1.0);
 
 | | |
 |---|---|
-| 노드 이름 | `resource_monitor` |
-| 발행 | `diagnostics` (DiagnosticArray) — 항목 이름 `Resources`, `hardware_id` = 호스트 이름 |
-| 주기 | 생성자 인자 (기본 1 s). GPU 는 5번에 한 번 |
-| 수준 | WARN: CPU ≥ 90 % 또는 RAM ≥ 90 % 또는 온도 ≥ 80 °C. 메시지는 `cpu 45% mem 62% 67C` |
+| Node name | `resource_monitor` |
+| Publishes | `diagnostics` (DiagnosticArray) — entry name `Resources`, `hardware_id` = host name |
+| Period | Constructor argument (default 1 s). GPU every 5th sample |
+| Level | WARN: CPU ≥ 90 %, RAM ≥ 90 %, or temperature ≥ 80 °C. Message looks like `cpu 45% mem 62% 67C` |
 
-## 값 (`status.values`)
+## Values (`status.values`)
 
-`cpu_percent` · `cpu_cores_percent`(`"12,40,…"`) · `process_cpu_percent`(코어 1개 = 100, 스레드가 여럿이면 100 을 넘는다) · `process_rss_mb` · `mem_percent` · `mem_used_mb` · `mem_total_mb` · `swap_used_mb` · `swap_total_mb` · `load_avg`(`"1분 5분 15분"`) · `temperature_c`(thermal zone 중 최고) · `gpu_name` · `gpu_percent` · `gpu_mem_used_mb` · `gpu_mem_total_mb` · `gpu_temperature_c`
+`cpu_percent` · `cpu_cores_percent` (`"12,40,…"`) · `process_cpu_percent` (one core = 100; exceeds 100 with multiple threads) · `process_rss_mb` · `mem_percent` · `mem_used_mb` · `mem_total_mb` · `swap_used_mb` · `swap_total_mb` · `load_avg` (`"1min 5min 15min"`) · `temperature_c` (highest thermal zone) · `gpu_name` · `gpu_percent` · `gpu_mem_used_mb` · `gpu_mem_total_mb` · `gpu_temperature_c`
 
-없는 값은 키가 빠진다 (swap 없음, GPU 없음 …). 첫 샘플은 CPU 를 비교할 이전 값이 없어 `cpu_*` 가 빠진다.
+Missing values have their key omitted (no swap, no GPU, …). The first sample has no previous CPU reading to compare against, so `cpu_*` is omitted.
 
-## 읽는 쪽
+## Reading side
 
-`srf::nodes::parse_resources(const msgs::DiagnosticArray&)` 가 `Resources` 항목을 `ResourceSample` 로 읽는다 (TUI · Qt 플러그인이 같이 쓴다. web 은 JS 로 같은 키를 읽는다).
+`srf::nodes::parse_resources(const msgs::DiagnosticArray&)` reads the `Resources` entry into a `ResourceSample` (shared by the TUI and Qt plugins; web reads the same keys in JS).
 
-## 한계
+## Limitations
 
-- **Linux 전용**이다 — `/proc/stat`, `/proc/meminfo`, `/proc/self/*`, `/sys/class/thermal` 을 읽는다. 다른 OS 에서는 값이 비어 나온다.
-- **GPU 는 NVIDIA 만** (`nvidia-smi` 를 띄워 읽는다). 처음 한 번 실패하면 다시 시도하지 않는다 (GPU 를 나중에 꽂으면 재시작).
-- Raspberry Pi 의 쓰로틀링 상태(`get_throttled`)는 아직 읽지 않는다.
-- Qt Viz 는 `VizModel` 이 이름별 마지막 값을 들고 있어 노드가 죽어도 마지막 값이 남는다 (web 은 4초, TUI 는 4초 끊기면 "끊김"을 표시한다).
+- **Linux only** — reads `/proc/stat`, `/proc/meminfo`, `/proc/self/*`, and `/sys/class/thermal`. On other OSes the values come out empty.
+- **NVIDIA GPUs only** (spawns `nvidia-smi` and parses it). If the first attempt fails it never retries (restart if you plug in a GPU later).
+- Raspberry Pi throttling status (`get_throttled`) is not read yet.
+- In Qt Viz, `VizModel` keeps the last value per name, so the last value remains even after the node dies (web and TUI show "끊김" ("disconnected") after 4 s without data).

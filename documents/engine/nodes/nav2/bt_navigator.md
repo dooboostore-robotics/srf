@@ -1,122 +1,122 @@
-# bt_navigator — 주행 지휘자
+# bt_navigator — the navigation conductor
 
-> **한 줄 요약**: `navigate_to_pose` · `navigate_through_poses` 액션을 받아 planner_server 에 경로를 묻고, controller_server 에 따라가게 시키고, 실패하면 behavior_server 로 회복한 뒤 다시 계획합니다.
+> **Summary**: Handles the `navigate_to_pose` and `navigate_through_poses` actions: asks planner_server for a path, has controller_server follow it, and on failure recovers via behavior_server and replans.
 
-## 언제 쓰나
+## When to use
 
-- "이 좌표로 가" 하나만 보내고 **계획 · 추종 · 재계획 · 회복은 알아서** 하게 하고 싶을 때.
-- 웨이포인트 여러 개를 **이어진 경로 하나로** 지나가게 하고 싶을 때 (`navigate_through_poses`).
+- When you want to send just "go to this coordinate" and have **planning, following, replanning, and recovery handled automatically**.
+- When you want to pass through several waypoints **as one continuous path** (`navigate_through_poses`).
 
-## 동작 그림
+## Flow diagram
 
-`navigate_to_pose` 의 상태 흐름입니다 (ROS 2 Nav2 기본 BT `navigate_to_pose_w_replanning_and_recovery` 를 코드로 옮긴 것).
+State flow of `navigate_to_pose` (the ROS 2 Nav2 default BT `navigate_to_pose_w_replanning_and_recovery`, ported to code).
 
 ```mermaid
 stateDiagram-v2
-  [*] --> Planning: goal 수신
-  Planning --> Fail: 계획 실패<br/>(planner error_code 그대로)
-  Planning --> Following: follow_path 보냄
-  Following --> Following: replanning_period 마다<br/>재계획 성공 → 새 follow_path
-  Following --> Reached: controller 결과 NONE
-  Following --> Recovering: controller 실패<br/>&& 회복 횟수 < number_of_recoveries
-  Following --> Fail: controller 실패<br/>&& 회복 횟수 다 씀
+  [*] --> Planning: goal received
+  Planning --> Fail: planning failed<br/>(planner error_code as is)
+  Planning --> Following: follow_path sent
+  Following --> Following: every replanning_period<br/>replan succeeds → new follow_path
+  Following --> Reached: controller result NONE
+  Following --> Recovering: controller failed<br/>&& recoveries < number_of_recoveries
+  Following --> Fail: controller failed<br/>&& recoveries used up
   Recovering --> Replan: spin → backup → wait
-  Replan --> Following: 재계획 성공
-  Replan --> Fail: 재계획 실패
-  Following --> Canceled: 취소 요청
-  Following --> Preempted: 새 goal 도착
+  Replan --> Following: replan succeeds
+  Replan --> Fail: replan fails
+  Following --> Canceled: cancel requested
+  Following --> Preempted: new goal arrived
   Reached --> [*]
   Fail --> [*]
   Canceled --> [*]
   Preempted --> [*]
 ```
 
-## 동작 원리
+## How it works
 
 ### navigate_to_pose
 
-1. **시작**: `execute_mutex_` 로 두 액션이 동시에 돌지 않게 막고, `preempt_` · 취소 플래그를 지웁니다.
-2. **처음 계획**: `compute_path_to_pose` 에 `goal` 만 보냅니다 (`use_start=false` → planner 가 로봇 TF 로 시작점을 정함). 결과를 최대 30 초 기다립니다. 실패하면 `goal_status="plan failed"` 를 내고 planner 의 `error_code` 를 그대로 돌려줍니다.
-3. **추종**: 경로를 `follow_path` 로 보내고 `goal_status="following"`.
-4. **10 ms 마다 반복**:
-   - 취소 요청 → follow goal 을 취소하고 `"canceled"`, `error_code=NONE`, `error_msg="취소"`.
-   - 새 goal 이 들어옴(`preempt_`) → follow 를 건드리지 않고 `error_msg="새 경로로 바뀌었다"` 로 끝냅니다 (다음 goal 이 새 경로를 보내면 controller 가 알아서 바꿉니다).
-   - follow goal 이 끝났으면 결과를 봅니다.
-     - `NONE` 이고 "새 경로로 바뀌었다"가 아니면 → **도착**. 빈 `plan` 을 내고 `"reached"`.
-     - 실패이고 회복 횟수가 남았으면 → **회복** 후 즉시 재계획.
-     - 회복 횟수를 다 썼으면 → 빈 `plan`, `"failed"`, controller 의 `error_code` 를 돌려줍니다.
-   - `replanning_period` 가 지났으면 다시 계획합니다. 성공하면 새 `follow_path` 를 보내고(이전 follow 는 controller 에서 "새 경로로 바뀌었다"로 끝남), 실패하면 **지금 경로를 계속 따라갑니다** (단, 이미 follow 가 끝난 상태면 계획 실패로 끝냄).
-   - 피드백을 냅니다.
-5. **회복 (`recover`)**: `goal_status="recovering"` 후 차례로
-   - `spin` — `target_yaw=π`, `time_allowance=5 s` (결과 최대 10 s 대기)
-   - `backup` — `backup_dist=0.5 m`, `backup_speed=0.1 m/s`, `time_allowance=5 s` (`recovery_backup=false` 면 건너뜀)
+1. **Start**: `execute_mutex_` keeps the two actions from running at the same time, and the `preempt_` and cancel flags are cleared.
+2. **Initial plan**: sends only `goal` to `compute_path_to_pose` (`use_start=false` → the planner picks the start from the robot TF). Waits up to 30 s for the result. On failure it publishes `goal_status="plan failed"` and returns the planner's `error_code` as is.
+3. **Follow**: sends the path to `follow_path`, with `goal_status="following"`.
+4. **Loop every 10 ms**:
+   - Cancel requested → cancels the follow goal and ends with `"canceled"`, `error_code=NONE`, `error_msg="취소"` ("canceled").
+   - A new goal arrived (`preempt_`) → leaves the follow goal alone and ends with `error_msg="새 경로로 바뀌었다"` ("switched to a new path") (when the next goal sends its new path, the controller switches over on its own).
+   - If the follow goal has finished, checks its result.
+     - `NONE` and not "새 경로로 바뀌었다" → **arrived**. Publishes an empty `plan` and `"reached"`.
+     - Failed with recoveries left → **recover**, then replan immediately.
+     - Recoveries used up → empty `plan`, `"failed"`, and the controller's `error_code` is returned.
+   - If `replanning_period` has elapsed, it replans. On success it sends a new `follow_path` (the previous follow ends in the controller with "새 경로로 바뀌었다"); on failure it **keeps following the current path** (unless the follow has already ended, in which case it ends as a planning failure).
+   - Publishes feedback.
+5. **Recovery (`recover`)**: sets `goal_status="recovering"`, then in order:
+   - `spin` — `target_yaw=π`, `time_allowance=5 s` (waits up to 10 s for the result)
+   - `backup` — `backup_dist=0.5 m`, `backup_speed=0.1 m/s`, `time_allowance=5 s` (skipped if `recovery_backup=false`)
    - `wait` — `1 s`
-   각 단계의 실패는 로그만 남기고 다음 단계로 갑니다.
+   A failure at any step is only logged and it moves on to the next.
 
 ### navigate_through_poses
 
-1. 로봇 TF 위치에서 시작해 **웨이포인트마다 `compute_path_to_pose`(use_start=true)** 를 불러 구간 경로를 얻고, 이어 붙입니다 (이음매의 같은 점은 하나만 남김). 하나라도 실패하면 `"plan failed"`.
-2. 합친 경로를 `plan` 토픽(latch)으로 내고 `follow_path` 하나로 보냅니다.
-3. 로봇이 지금 웨이포인트에서 **0.25 m 안**에 들어오면 `current_waypoint` 를 하나 올립니다 (피드백용).
-4. follow 가 `NONE` 으로 끝나면 `"reached"`, 아니면 `"failed"`. **회복 · 재계획은 하지 않습니다.**
+1. Starting from the robot's TF pose, calls **`compute_path_to_pose` (use_start=true) for each waypoint** to get segment paths and concatenates them (keeping only one copy of each shared joint point). If any fails, `"plan failed"`.
+2. Publishes the merged path on the `plan` topic (latched) and sends it as a single `follow_path`.
+3. When the robot comes **within 0.25 m** of the current waypoint, `current_waypoint` is incremented (for feedback).
+4. If the follow ends with `NONE`, `"reached"`; otherwise `"failed"`. **No recovery or replanning.**
 
-## 인터페이스
+## Interface
 
-### 액션 (서버)
+### Actions (server)
 
-| 이름 | 타입 | goal 수락 |
+| Name | Type | Goal acceptance |
 |---|---|---|
-| `navigate_to_pose` | `nav2_msgs/NavigateToPose` | 항상 수락. 수락 순간 진행 중인 goal 에 "물러나라"(`preempt_`) 신호 |
-| `navigate_through_poses` | `nav2_msgs/NavigateThroughPoses` | 위와 같음 (두 액션이 서로를 물러나게 함) |
+| `navigate_to_pose` | `nav2_msgs/NavigateToPose` | Always accepted. On acceptance, signals the goal in progress to back off (`preempt_`) |
+| `navigate_through_poses` | `nav2_msgs/NavigateThroughPoses` | Same as above (the two actions preempt each other) |
 
-| goal 필드 | 사용 |
+| Goal field | Use |
 |---|---|
-| `pose` / `poses` | 목표 (PoseStamped, 보통 `map` 프레임) |
-| `behavior_tree` | **무시** |
+| `pose` / `poses` | Target (PoseStamped, usually in the `map` frame) |
+| `behavior_tree` | **Ignored** |
 
-| 피드백 필드 | 값 |
+| Feedback field | Value |
 |---|---|
 | `current_pose` | `global_frame → robot_base_frame` TF |
-| `distance_remaining` | 목표까지 **직선 거리** (경로 길이 아님) |
-| `navigation_time` | goal 시작 후 경과 초 |
-| `number_of_recoveries` | 지금까지 회복 횟수 (`through_poses` 는 항상 0) |
-| `current_waypoint` | (`through_poses` 만) 지금 향하는 웨이포인트 번호 |
+| `distance_remaining` | **Straight-line distance** to the goal (not path length) |
+| `navigation_time` | Seconds since the goal started |
+| `number_of_recoveries` | Recoveries so far (always 0 for `through_poses`) |
+| `current_waypoint` | (`through_poses` only) index of the waypoint currently headed to |
 
-| 결과 | 액션 상태 | `error_code` | `error_msg` |
+| Outcome | Action status | `error_code` | `error_msg` |
 |---|---|---|---|
-| 도착 | Succeeded | `NONE`(0) | 빈 문자열 |
-| 취소 | Canceled | `NONE`(0) | `"취소"` |
-| 새 goal 로 물러남 | Succeeded | `NONE`(0) | `"새 경로로 바뀌었다"` |
-| 계획 실패 | Succeeded | planner 코드 (`2xx`) | planner 메시지 |
-| 추종 실패 | Succeeded | controller 코드 (`1xx`) | controller 메시지 |
-| 서버 연결 실패 등 | Succeeded | `UNKNOWN`(9000) | 예외 메시지 |
+| Arrived | Succeeded | `NONE`(0) | empty string |
+| Canceled | Canceled | `NONE`(0) | `"취소"` ("canceled") |
+| Preempted by a new goal | Succeeded | `NONE`(0) | `"새 경로로 바뀌었다"` ("switched to a new path") |
+| Planning failed | Succeeded | planner code (`2xx`) | planner message |
+| Following failed | Succeeded | controller code (`1xx`) | controller message |
+| Server connection failure, etc. | Succeeded | `UNKNOWN`(9000) | exception message |
 
-> 실패도 액션 상태는 `Succeeded` 입니다. **반드시 `error_code` 를 보세요.**
+> Failures also have action status `Succeeded`. **Always check `error_code`.**
 
-### 액션 (클라이언트로 부르는 것)
+### Actions (called as a client)
 
 `compute_path_to_pose`, `follow_path`, `spin`, `backup`, `wait`
 
-### 토픽
+### Topics
 
-| 방향 | 이름 | 타입 | QoS | 설명 |
+| Direction | Name | Type | QoS | Description |
 |---|---|---|---|---|
-| 출력 | `goal_status` (파라미터) | `std_msgs/String` | `QOS_LATCHED` | `planning`(through 만) · `following` · `recovering` · `reached` · `failed` · `plan failed` · `canceled`. 같은 글이면 다시 내지 않음 |
-| 출력 | `plan` | `nav_msgs/Path` | `QOS_LATCHED` | 도착 · 실패 · 취소 때 **빈 경로**(화면 지우기), `through_poses` 는 합친 경로 |
-| 입력 | `tf`, `tf_static` | `tf2_msgs/TFMessage` | | 로봇 위치 |
+| Out | `goal_status` (parameter) | `std_msgs/String` | `QOS_LATCHED` | `planning` (through only) · `following` · `recovering` · `reached` · `failed` · `plan failed` · `canceled`. The same text is not republished |
+| Out | `plan` | `nav_msgs/Path` | `QOS_LATCHED` | An **empty path** on arrival, failure, or cancel (clears the display); the merged path for `through_poses` |
+| In | `tf`, `tf_static` | `tf2_msgs/TFMessage` | | Robot pose |
 
-### 파라미터
+### Parameters
 
-| 이름 | 타입 | 기본값 | 검증 | 설명 |
+| Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `replanning_period` | double | `1.0` | > 0 | 주행 중 다시 계획하는 간격 (s) |
-| `number_of_recoveries` | int | `3` | ≥ 0 | 추종 실패 시 회복을 몇 번까지 할지 |
-| `recovery_backup` | bool | `true` | | 회복 때 후진 단계를 할지 |
-| `global_frame` | string | `"map"` | | 로봇 위치 · 빈 경로의 프레임 |
-| `robot_base_frame` | string | `"base_footprint"` | | 로봇 프레임 |
-| `status_topic` | string | `"goal_status"` | | 상태 글 토픽 |
+| `replanning_period` | double | `1.0` | > 0 | Replanning interval while driving (s) |
+| `number_of_recoveries` | int | `3` | ≥ 0 | Max number of recoveries on following failure |
+| `recovery_backup` | bool | `true` | | Whether recovery includes the backup step |
+| `global_frame` | string | `"map"` | | Frame for the robot pose and the empty path |
+| `robot_base_frame` | string | `"base_footprint"` | | Robot frame |
+| `status_topic` | string | `"goal_status"` | | Status text topic |
 
-## 사용 예
+## Example
 
 ```cpp
 #include "srf/nodes/nav2/bt_navigator.hpp"
@@ -129,30 +129,30 @@ auto bt = std::make_unique<srf::nodes::nav2::BtNavigator>(
         {"recovery_backup", true}});
 ```
 
-planner_server · controller_server · behavior_server 가 같은 `Context` 에 있어야 합니다 ([전체 스택 예](README.md#사용-예-전체-스택)).
+planner_server, controller_server, and behavior_server must be in the same `Context` ([full stack example](README.md#example-full-stack)).
 
-## ROS 2 Nav2 와 같은 점 · 다른 점
+## Compared with ROS 2 Nav2
 
-- **같다**: 액션 이름 · goal/feedback/result 필드 · 오류 코드 값, 기본 BT 의 "주기 재계획 + 실패 시 회복 후 재계획" 흐름.
-- **다르다**:
-  - BT XML 을 읽지 않습니다. 흐름은 코드에 고정이고 `behavior_tree` 는 무시합니다.
-  - 회복 순서는 **spin → backup → wait 을 한 번에** 합니다 (Nav2 기본 BT 는 회복마다 하나씩 돌아가며 고르고, 코스트맵 지우기도 포함).
-  - `distance_remaining` 이 경로 길이가 아니라 직선 거리입니다.
-  - 실패해도 액션 상태가 `Aborted` 가 아니라 `Succeeded` 입니다.
-  - `navigate_through_poses` 는 웨이포인트별 계획을 한 번만 하고, 재계획 · 회복이 없습니다.
+- **Same**: action names, goal/feedback/result fields, error code values, and the default BT's "periodic replanning + recover and replan on failure" flow.
+- **Different**:
+  - It does not read BT XML. The flow is fixed in code and `behavior_tree` is ignored.
+  - Recovery runs **spin → backup → wait all at once** (the Nav2 default BT rotates through them one per recovery and also includes clearing costmaps).
+  - `distance_remaining` is the straight-line distance, not the path length.
+  - Failures have action status `Succeeded`, not `Aborted`.
+  - `navigate_through_poses` plans each waypoint only once, with no replanning or recovery.
 
-## 주의 · 한계
+## Caveats and limitations
 
-- 회복의 후진은 0.5 m 를 0.1 m/s 로 가도록 `time_allowance=5 s` 를 주므로, 실제로는 **약 5 초 후진 후 시간 초과로 끝나는** 경우가 많습니다 (결과는 무시하므로 흐름에는 영향 없음).
-- 다른 누군가가 `follow_path` 를 직접 보내 controller 의 goal 을 빼앗으면, bt_navigator 는 그 결과("새 경로로 바뀌었다")를 보고 아무것도 하지 않고 계속 기다립니다. nav2 를 쓰는 동안 `follow_path` 는 bt_navigator 만 보내세요.
-- 로봇 TF(`global_frame → robot_base_frame`)가 없으면 `through_poses` 는 계획 실패, `to_pose` 의 피드백은 위치가 비어 있습니다.
+- The recovery backup asks for 0.5 m at 0.1 m/s with `time_allowance=5 s`, so in practice it often **backs up for about 5 s and ends with a timeout** (the result is ignored, so this doesn't affect the flow).
+- If someone else sends `follow_path` directly and takes over the controller's goal, bt_navigator sees that result ("새 경로로 바뀌었다") and just keeps waiting. While using nav2, only bt_navigator should send `follow_path`.
+- Without the robot TF (`global_frame → robot_base_frame`), `through_poses` fails planning and `to_pose` feedback has an empty pose.
 
-## 관련 문서
+## Related docs
 
-- [nav2 개요](README.md) · [planner_server](planner_server.md) · [controller_server](controller_server.md) · [behavior_server](behavior_server.md)
-- [노드 목록](../README.md)
+- [nav2 overview](README.md) · [planner_server](planner_server.md) · [controller_server](controller_server.md) · [behavior_server](behavior_server.md)
+- [Node list](../README.md)
 
-## 소스 위치
+## Source locations
 
 - [`engine/include/srf/nodes/nav2/bt_navigator.hpp`](../../../../engine/include/srf/nodes/nav2/bt_navigator.hpp)
 - [`engine/core/nodes/nav2/bt_navigator.cpp`](../../../../engine/core/nodes/nav2/bt_navigator.cpp)

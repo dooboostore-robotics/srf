@@ -1,3 +1,3 @@
-# 시뮬레이터
+# Simulator
 
-문서는 [`documents/`](../documents/simulator/README.md) 에 있습니다 — 모든 SRF 문서는 한곳(`documents/`)에 모읍니다.
+The documentation lives in [`documents/`](../documents/simulator/README.md) — all SRF docs are kept in one place (`documents/`).

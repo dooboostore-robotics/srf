@@ -1,3 +1,3 @@
-# 터미널 뷰어 (TUI)
+# Terminal Viewer (TUI)
 
-문서는 [`documents/`](../../documents/viz/tui.md) 에 있습니다 — 모든 SRF 문서는 한곳(`documents/`)에 모읍니다.
+The documentation lives in [`documents/`](../../documents/viz/tui.md) — all SRF docs are kept in one place (`documents/`).

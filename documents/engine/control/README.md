@@ -1,52 +1,52 @@
-# control — 하드웨어 제어 계층 (ros2_control 대응)
+# control — hardware control layer (ros2_control equivalent)
 
-> **한 줄 요약**: 하드웨어 하나를 **이름 붙은 값(state/command interface)** 으로 내보내는 `Control`, 그 값을 주기마다 읽고 쓰는 **컨트롤러(`Controller`)**, 둘을 이어 수명 주기 · 충돌 · 주기를 관리하는 **`ControllerManager` / `ControlManager`** 로 이뤄진 ros2_control 축소판입니다.
+> **In one line**: a scaled-down ros2_control made of `Control`, which exposes a piece of hardware as **named values (state/command interfaces)**; **controllers (`Controller`)**, which read and write those values every cycle; and **`ControllerManager` / `ControlManager`**, which connect the two and manage lifecycle, conflicts and timing.
 
-## 언제 쓰나
+## When to use
 
-- 모터 보드 · 팔 · 바퀴 같은 **실제 장치를 SRF 에 붙일 때** — `Control` 하나만 구현하면 관절 상태 발행 · 궤적 실행 · 차동 구동 · 수동 명령 컨트롤러를 그대로 씁니다.
-- 같은 관절을 **궤적 실행(JTC)과 수동 조종(forward) 사이에서 바꿔 가며** 써야 할 때 (`switch_controller`).
+- When **attaching real devices to SRF**, such as motor boards, arms or wheels — implement a single `Control` and you get the joint state broadcaster, trajectory execution, differential drive and manual command controllers as-is.
+- When the same joints must **switch between trajectory execution (JTC) and manual control (forward)** (`switch_controller`).
 
-## 구성 한눈에 보기
+## Components at a glance
 
-| 이름 | 하는 일 | 문서 |
+| Name | What it does | Docs |
 |---|---|---|
-| `Control` | 하드웨어 어댑터 — interface 내보내기, `read()` · `write()` | 이 문서 |
-| `ControlManager` | 여러 `Control` 을 **각자의 read/write 주기**로 돌리는 실시간 루프 (+ 제어 훅) | 이 문서 |
-| `ControllerManager` | 노드. 컨트롤러를 만들고 · 설정 · 활성화 · 전환, `update()` 루프, 서비스 4개 | 이 문서 |
-| `JointStateBroadcaster` | position(+velocity, effort) state → `joint_states` | [joint_state_broadcaster.md](joint_state_broadcaster.md) |
-| `JointTrajectoryController` | `FollowJointTrajectory` 액션 → position command 보간 | [joint_trajectory_controller.md](joint_trajectory_controller.md) |
-| `ForwardCommandController` | `JointState` 토픽 → position command 그대로 | [forward_command_controller.md](forward_command_controller.md) |
-| `DiffDriveController` | `cmd_vel` → 바퀴 velocity command, 바퀴 position → `odom` | [diff_drive_controller.md](diff_drive_controller.md) |
+| `Control` | Hardware adapter — exports interfaces, `read()` · `write()` | This document |
+| `ControlManager` | Real-time loop that runs several `Control`s, **each with its own read/write period** (+ control hook) | This document |
+| `ControllerManager` | Node. Loads, configures, activates and switches controllers; `update()` loop; 4 services | This document |
+| `JointStateBroadcaster` | position (+velocity, effort) state → `joint_states` | [joint_state_broadcaster.md](joint_state_broadcaster.md) |
+| `JointTrajectoryController` | `FollowJointTrajectory` action → interpolated position commands | [joint_trajectory_controller.md](joint_trajectory_controller.md) |
+| `ForwardCommandController` | `JointState` topic → position commands as-is | [forward_command_controller.md](forward_command_controller.md) |
+| `DiffDriveController` | `cmd_vel` → wheel velocity commands, wheel positions → `odom` | [diff_drive_controller.md](diff_drive_controller.md) |
 
-## 전체 그림
+## Overview
 
 ```mermaid
 flowchart LR
-  subgraph HW["Control (하드웨어 어댑터, 프로젝트가 구현)"]
+  subgraph HW["Control (hardware adapter, implemented by the project)"]
     SI["state interfaces<br/>joint1/position<br/>wheel_left_joint/position …"]
     CI["command interfaces<br/>joint1/position<br/>wheel_left_joint/velocity …"]
   end
-  subgraph CM["ControllerManager (노드)"]
+  subgraph CM["ControllerManager (node)"]
     JSB["joint_state_broadcaster"]
     JTC["joint_trajectory_controller"]
-    FWD["arm_command_controller<br/>(forward, 보통 inactive)"]
+    FWD["arm_command_controller<br/>(forward, usually inactive)"]
     DD["diff_drive_controller"]
   end
   SI --> JSB -- "joint_states" --> OUT1["move_group · robot_state_publisher"]
   SI --> JTC
   SI --> DD -- "odom" --> OUT2["ekf"]
   MV["move_group"] -- "follow_joint_trajectory" --> JTC
-  TEL["뷰어 슬라이더"] -- "arm_joint_command" --> FWD
+  TEL["Viewer sliders"] -- "arm_joint_command" --> FWD
   NAV["nav2 → … → cmd_vel"] --> DD
   JTC --> CI
   FWD --> CI
   DD --> CI
 ```
 
-`StateInterface` · `CommandInterface` 는 `shared_ptr` 로 **하드웨어와 컨트롤러가 같은 객체를 공유**합니다. 값은 `std::atomic<double>` 이라 하드웨어 루프와 컨트롤러가 다른 스레드에서 읽고 써도 안전합니다. 이름은 `<관절>/<종류>` (`position`, `velocity`, `effort`) 규칙을 씁니다.
+With `StateInterface` and `CommandInterface`, **the hardware and the controllers share the same object** through a `shared_ptr`. Values are `std::atomic<double>`, so the hardware loop and the controllers can read and write from different threads safely. Names follow the `<joint>/<kind>` convention (`position`, `velocity`, `effort`).
 
-## Control — 하드웨어 어댑터
+## Control — hardware adapter
 
 ```cpp
 class Control {
@@ -55,8 +55,8 @@ class Control {
   virtual bool on_deactivate();
   virtual std::vector<std::shared_ptr<StateInterface>>   export_state_interfaces() = 0;
   virtual std::vector<std::shared_ptr<CommandInterface>> export_command_interfaces() = 0;
-  virtual bool read(double time, double period) = 0;    // 장치 → state
-  virtual bool write(double time, double period) = 0;   // command → 장치
+  virtual bool read(double time, double period) = 0;    // device → state
+  virtual bool write(double time, double period) = 0;   // command → device
 };
 ```
 
@@ -65,120 +65,120 @@ stateDiagram-v2
   [*] --> Created
   Created --> Initialized: on_init(ControlInfo)
   Initialized --> Active: on_activate()
-  Active --> Active: read() → (컨트롤러 update) → write()
+  Active --> Active: read() → (controller update) → write()
   Active --> Inactive: on_deactivate()
   Inactive --> [*]
 ```
 
-SRF 엔진에는 기본 `Control` 구현이 없습니다. 프로젝트가 만들고(예: OpenCR 보드, 시뮬레이터), 물리 연결의 시작 · 정지는 `srf::hardware::Hardware` 가 따로 맡습니다.
+The SRF engine ships no default `Control` implementation. The project provides one (e.g. an OpenCR board, a simulator), and starting/stopping the physical connection is handled separately by `srf::hardware::Hardware`.
 
-## 두 가지 실행 방식
+## Two execution modes
 
 ```mermaid
 flowchart TB
-  subgraph A["① ControllerManager 가 하드웨어를 소유"]
+  subgraph A["① ControllerManager owns the hardware"]
     direction LR
-    A1["ControlRegistry 에서<br/>hardware.plugin 으로 생성"] --> A2["on_init · on_activate<br/>한 번 read"]
-    A2 --> A3["타이머 1/update_rate:<br/>read → 활성 컨트롤러 update → write"]
+    A1["created from ControlRegistry<br/>via hardware.plugin"] --> A2["on_init · on_activate<br/>one read"]
+    A2 --> A3["timer 1/update_rate:<br/>read → update active controllers → write"]
   end
-  subgraph B["② ControlManager 가 하드웨어를 돌림 (실기 앱)"]
+  subgraph B["② ControlManager runs the hardware (real-robot app)"]
     direction LR
     B1["ControlManager.add(control, name,<br/>read_period, write_period)"] --> B2["set_control_hook(<br/>cm.update(time, period), period)"]
-    B2 --> B3["전용 스레드 (steady clock):<br/>마감된 read 들 → 훅 → 마감된 write 들"]
-    B4["ControllerManager(…, Control&)<br/>타이머 없음, update(time, period) 만"] -.-> B2
+    B2 --> B3["dedicated thread (steady clock):<br/>due reads → hook → due writes"]
+    B4["ControllerManager(…, Control&)<br/>no timer, only update(time, period)"] -.-> B2
   end
 ```
 
-| | ① 소유 모드 | ② 외부 모드 |
+| | ① Owned mode | ② External mode |
 |---|---|---|
-| 생성자 | `ControllerManager(ctx, name, params, ControlRegistry, controllers)` | `ControllerManager(ctx, name, params, Control&, controllers)` |
-| 하드웨어 lifecycle | ControllerManager 가 `on_init` · `on_activate` · (소멸 시) `on_deactivate` | ControlManager 가 `start()` · `stop()` 에서 |
-| read / write 주기 | `update_rate` 하나로 같이 | Control 마다 따로 (`write_period=0` 이면 write 안 함) |
-| 컨트롤러 update | 같은 타이머 | ControlManager 훅이 `update(time, period)` 호출 |
-| `hardware.plugin` | **필수** (비면 예외) | 쓰지 않음 |
+| Constructor | `ControllerManager(ctx, name, params, ControlRegistry, controllers)` | `ControllerManager(ctx, name, params, Control&, controllers)` |
+| Hardware lifecycle | ControllerManager calls `on_init` · `on_activate` · (on destruction) `on_deactivate` | ControlManager, in `start()` · `stop()` |
+| read / write period | Shared, from a single `update_rate` | Per Control (`write_period=0` means no write) |
+| Controller update | Same timer | ControlManager hook calls `update(time, period)` |
+| `hardware.plugin` | **Required** (throws if empty) | Not used |
 
 ### ControlManager
 
-| 함수 | 설명 |
+| Function | Description |
 |---|---|
-| `add(control, name, read_period, write_period)` | 시작 전에만. 이름 중복 · `read_period ≤ 0` · `write_period < 0` 이면 `false` |
-| `set_control_hook(hook, period)` | `hook(time, period)` 를 `period` 마다 (read 와 write 사이) |
-| `start(run_loop = true)` | 모든 Control 에 `on_init({name, "control", "srf"})` · `on_activate`. `run_loop` 면 스레드 시작 |
-| `poll(time)` | 한 번 돌리기 (`run_loop=false` 로 시험할 때). 실패 개수 반환 |
-| `stop()` | 스레드 정지, 역순으로 `on_deactivate` |
-| `read_failures()` · `write_failures()` · `hook_failures()` · `missed()` | `false` 반환 · 예외 횟수, 마감을 놓친 횟수 |
+| `add(control, name, read_period, write_period)` | Only before start. Returns `false` on a duplicate name, `read_period ≤ 0` or `write_period < 0` |
+| `set_control_hook(hook, period)` | Calls `hook(time, period)` every `period` (between read and write) |
+| `start(run_loop = true)` | Calls `on_init({name, "control", "srf"})` · `on_activate` on every Control. Starts the thread if `run_loop` |
+| `poll(time)` | Runs one iteration (for tests with `run_loop=false`). Returns the failure count |
+| `stop()` | Stops the thread, calls `on_deactivate` in reverse order |
+| `read_failures()` · `write_failures()` · `hook_failures()` · `missed()` | Counts of `false` returns and exceptions; count of missed deadlines |
 
-마감을 놓치면 밀린 만큼 몰아서 돌리지 않고 "지금 + 주기"로 다음 마감을 잡습니다.
+When a deadline is missed, it does not run the backlog in a burst; the next deadline is set to "now + period".
 
 ## ControllerManager
 
-### 컨트롤러 수명 주기
+### Controller lifecycle
 
 ```mermaid
 stateDiagram-v2
   [*] --> Unconfigured: load_controller<br/>(registry.create + on_init)
   Unconfigured --> Inactive: configure_controller<br/>(on_configure)
-  Inactive --> Active: switch_controller start<br/>(충돌 검사 → on_activate)
+  Inactive --> Active: switch_controller start<br/>(conflict check → on_activate)
   Active --> Inactive: switch_controller stop<br/>(on_deactivate)
-  Inactive --> Finalized: 노드 소멸 (on_cleanup)
-  Active --> Finalized: 노드 소멸 (on_deactivate → on_cleanup)
+  Inactive --> Finalized: node destroyed (on_cleanup)
+  Active --> Finalized: node destroyed (on_deactivate → on_cleanup)
 ```
 
-생성자에서 `controller_plugins` 의 이름마다 **load → configure** 하고, `<이름>.auto_activate`(기본 `true`)인 것들을 한 번에 `switch_controller(start, {}, strict)` 합니다. load · configure 가 실패하면 생성자가 예외를 던집니다.
+The constructor runs **load → configure** for each name in `controller_plugins`, then activates all controllers with `<name>.auto_activate` (default `true`) in one `switch_controller(start, {}, strict)`. If load or configure fails, the constructor throws.
 
-### command interface 독점 (claim)
+### Command interface claims
 
 ```mermaid
 flowchart LR
-  S["start 요청: arm_command_controller"] --> Q{"그 컨트롤러의 command_interface_names() 중<br/>다른 Active 컨트롤러가 쓰는 것이 있나?"}
-  Q -- 예 --> N["활성화 실패 (오류 로그)"]
-  Q -- 아니오 --> Y["on_activate → Active"]
+  S["start request: arm_command_controller"] --> Q{"Is any of its command_interface_names()<br/>used by another Active controller?"}
+  Q -- yes --> N["activation fails (error log)"]
+  Q -- no --> Y["on_activate → Active"]
 ```
 
-JTC 와 forward 컨트롤러가 같은 `joint1/position` 을 쓰므로 둘을 동시에 켤 수 없습니다. 바꿀 때는 **한 번의 요청으로 stop 과 start 를 함께** 보냅니다 (stop 을 먼저 처리함). JSB 처럼 command 를 쓰지 않는 컨트롤러는 언제나 켤 수 있습니다.
+JTC and the forward controller both use `joint1/position`, so they cannot be active at the same time. To switch, send **stop and start together in one request** (stop is processed first). Controllers that use no commands, like JSB, can always be activated.
 
-### update 루프
+### Update loop
 
-활성(Active) 컨트롤러만 `update(time, period)` 를 받습니다. `time` 은 노드 시계 `now()` 입니다 (외부 모드에서 훅이 넘긴 `time` 은 쓰지 않고 `now()` 를 다시 읽음 — `cmd_vel` 수신 시각과 같은 시간축을 쓰기 위해).
+Only Active controllers receive `update(time, period)`. `time` is the node clock `now()` (in external mode the `time` passed by the hook is ignored and `now()` is read again — so the same time base as `cmd_vel` reception times is used).
 
-### 서비스
+### Services
 
-| 이름 | 요청 | 응답 |
+| Name | Request | Response |
 |---|---|---|
-| `<노드>/list_controllers` | (없음) | `name[]`, `type[]`, `state[]` (`unconfigured` · `inactive` · `active` · `finalized`) |
-| `<노드>/load_controller` | `name` | `ok`, `message` (`"loaded"` / `"load failed"`) |
-| `<노드>/configure_controller` | `name` | `ok`, `message` |
-| `<노드>/switch_controller` | `start_controllers[]`, `stop_controllers[]`, `strictness`(0 = best effort, 1 = strict), `start_asap`, `timeout` | `ok`, `message` (`"switched"` / `"switch failed"`) |
+| `<node>/list_controllers` | (none) | `name[]`, `type[]`, `state[]` (`unconfigured` · `inactive` · `active` · `finalized`) |
+| `<node>/load_controller` | `name` | `ok`, `message` (`"loaded"` / `"load failed"`) |
+| `<node>/configure_controller` | `name` | `ok`, `message` |
+| `<node>/switch_controller` | `start_controllers[]`, `stop_controllers[]`, `strictness` (0 = best effort, 1 = strict), `start_asap`, `timeout` | `ok`, `message` (`"switched"` / `"switch failed"`) |
 
-- strict(≠0): 없는 이름이나 활성화 실패가 있으면 **그 자리에서 `false`**. 이미 처리한 stop · start 는 되돌리지 않습니다.
-- best effort(0): 없는 stop 은 건너뛰고, start 실패가 있어도 나머지는 계속, 하나라도 실패하면 `ok=false`.
-- `start_asap` · `timeout` 은 무시합니다.
-- C++ 에서는 `load_controller()`, `configure_controller()`, `switch_controller(start, stop, strictness=1)`, `state_of(name)`(없으면 `Finalized`), `controller_names()`, `state_interfaces()`, `command_interfaces()` 를 바로 부를 수 있습니다.
+- strict (≠0): an unknown name or a failed activation returns **`false` immediately**. Stops and starts already processed are not rolled back.
+- best effort (0): unknown stops are skipped, the rest continues even if a start fails, and `ok=false` if anything failed.
+- `start_asap` and `timeout` are ignored.
+- From C++ you can call `load_controller()`, `configure_controller()`, `switch_controller(start, stop, strictness=1)`, `state_of(name)` (`Finalized` if missing), `controller_names()`, `state_interfaces()` and `command_interfaces()` directly.
 
-### 파라미터
+### Parameters
 
-| 이름 | 타입 | 기본값 | 검증 | 설명 |
+| Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `update_rate` | double | `50.0` | > 0 | 소유 모드의 루프 주기 (Hz), 컨트롤러 `period` = 1/값 |
-| `hardware.plugin` | string | `""` | 소유 모드에서 필수 | `ControlRegistry` 에 등록한 이름 |
+| `update_rate` | double | `50.0` | > 0 | Loop rate in owned mode (Hz); controller `period` = 1/value |
+| `hardware.plugin` | string | `""` | Required in owned mode | Name registered in `ControlRegistry` |
 | `hardware.name` | string | `"controller_manager_hardware"` | | `ControlInfo.name` |
-| `controller_plugins` | string[] | `[]` | | 시작할 때 load 할 컨트롤러 **이름** 목록 |
-| `<이름>.type` | string | (필수) | 레지스트리에 있어야 함 | 아래 표의 타입 문자열 |
-| `<이름>.auto_activate` | bool | `true` | | 시작할 때 켤지 |
-| `<이름>.*` | | | | 각 컨트롤러 파라미터 (문서 참고) |
+| `controller_plugins` | string[] | `[]` | | List of controller **names** to load at startup |
+| `<name>.type` | string | (required) | Must be in the registry | Type string from the table below |
+| `<name>.auto_activate` | bool | `true` | | Whether to activate at startup |
+| `<name>.*` | | | | Per-controller parameters (see their docs) |
 
-### 기본 컨트롤러 (`builtin_controllers()`)
+### Built-in controllers (`builtin_controllers()`)
 
-| `<이름>.type` | 클래스 | claim 하는 command |
+| `<name>.type` | Class | Claimed commands |
 |---|---|---|
-| `joint_state_broadcaster/JointStateBroadcaster` | `JointStateBroadcaster` | 없음 |
-| `joint_trajectory_controller/JointTrajectoryController` | `JointTrajectoryController` | `<joint>/position` 들 |
-| `forward_command_controller/ForwardCommandController` | `ForwardCommandController` | `<joint>/position` 들 |
+| `joint_state_broadcaster/JointStateBroadcaster` | `JointStateBroadcaster` | none |
+| `joint_trajectory_controller/JointTrajectoryController` | `JointTrajectoryController` | `<joint>/position` for each joint |
+| `forward_command_controller/ForwardCommandController` | `ForwardCommandController` | `<joint>/position` for each joint |
 | `diff_drive_controller/DiffDriveController` | `DiffDriveController` | `<left>/velocity`, `<right>/velocity` |
 
-## 사용 예
+## Usage examples
 
-### ① 소유 모드 (테스트 · 시뮬레이터)
+### ① Owned mode (tests · simulator)
 
 ```cpp
 #include "srf/control/controller_manager.hpp"
@@ -200,11 +200,11 @@ srf::control::ControllerManager manager(
      {"arm_command_controller.auto_activate", false}},
     hardware);
 
-// 수동 조종으로 바꾸기
+// Switch to manual control
 (void)manager.switch_controller({"arm_command_controller"}, {"joint_trajectory_controller"});
 ```
 
-### ② 외부 모드 (실기 앱, `srf-recycling-ws` 엔진과 같은 방식)
+### ② External mode (real-robot app, same approach as the `srf-recycling-ws` engine)
 
 ```cpp
 #include "srf/control/control_manager.hpp"
@@ -218,7 +218,7 @@ controls.set_control_hook([&](double t, double p) { cm->update(t, p); }, /*perio
 (void)controls.start();
 ```
 
-### Control 직접 만들기
+### Writing your own Control
 
 ```cpp
 class ArmSystem final : public srf::control::Control {
@@ -231,46 +231,46 @@ class ArmSystem final : public srf::control::Control {
   }
   std::vector<std::shared_ptr<srf::control::StateInterface>> export_state_interfaces() override { return state_; }
   std::vector<std::shared_ptr<srf::control::CommandInterface>> export_command_interfaces() override { return command_; }
-  bool read(double, double) override { /* 장치에서 읽어 state_[i]->set(...) */ return true; }
-  bool write(double, double) override { /* command_[i]->get() 을 장치로 */ return true; }
+  bool read(double, double) override { /* read from the device into state_[i]->set(...) */ return true; }
+  bool write(double, double) override { /* send command_[i]->get() to the device */ return true; }
  private:
   std::vector<std::shared_ptr<srf::control::StateInterface>> state_;
   std::vector<std::shared_ptr<srf::control::CommandInterface>> command_;
 };
 ```
 
-### Controller 직접 만들기
+### Writing your own Controller
 
-`Controller` 를 상속해 `update()` · `type()` (필요하면 `on_init` · `on_configure` · `on_activate` · `on_deactivate` · `on_cleanup`, `command_interface_names()`)을 구현하고, `builtin_controllers()` 로 얻은 레지스트리에 `add` 해 생성자 마지막 인자로 넘깁니다. `on_init(ControllerContext&)` 에서 `context.node->declare_parameter(context.name + ".x", …)`, `context.state("j/position")`, `context.command("j/position")` 를 씁니다.
+Derive from `Controller` and implement `update()` · `type()` (and, if needed, `on_init` · `on_configure` · `on_activate` · `on_deactivate` · `on_cleanup`, `command_interface_names()`), then `add` it to the registry returned by `builtin_controllers()` and pass that as the constructor's last argument. In `on_init(ControllerContext&)`, use `context.node->declare_parameter(context.name + ".x", …)`, `context.state("j/position")` and `context.command("j/position")`.
 
-## ROS 2 ros2_control 과 같은 점 · 다른 점
+## Similarities and differences with ROS 2 ros2_control
 
 | | ros2_control | SRF |
 |---|---|---|
-| 하드웨어 | `hardware_interface::SystemInterface` + URDF `<ros2_control>` 태그 | `Control` + `ControlRegistry`(소유) 또는 `Control&` 직접 전달. URDF 태그 없음 |
-| interface 값 | 핸들(loaned interface) | `shared_ptr` 공유 + atomic |
-| 컨트롤러 타입 이름 | `joint_trajectory_controller/JointTrajectoryController` … | **같다** |
-| 서비스 | list / load / configure / switch / unload / list_hardware … | **list · load · configure · switch 4개** |
-| claim | 활성 컨트롤러에 interface 를 빌려줌 (다른 컨트롤러는 접근 불가) | 활성화 때 이름 충돌만 검사. 모든 컨트롤러가 모든 interface 를 볼 수 있음 |
-| lifecycle | rclcpp_lifecycle (cleanup → unconfigured 복귀 가능) | 4 상태, cleanup 은 소멸 때만, unload 없음 |
-| 하드웨어별 주기 | 하나의 update_rate (최근 버전은 하드웨어별 rate) | ControlManager 로 Control 마다 read/write 주기 |
+| Hardware | `hardware_interface::SystemInterface` + URDF `<ros2_control>` tag | `Control` + `ControlRegistry` (owned) or pass `Control&` directly. No URDF tag |
+| Interface values | Handles (loaned interfaces) | Shared `shared_ptr` + atomic |
+| Controller type names | `joint_trajectory_controller/JointTrajectoryController` … | **Same** |
+| Services | list / load / configure / switch / unload / list_hardware … | **4: list · load · configure · switch** |
+| Claims | Interfaces are loaned to the active controller (others cannot access them) | Only name conflicts are checked at activation. Every controller can see every interface |
+| Lifecycle | rclcpp_lifecycle (cleanup can return to unconfigured) | 4 states, cleanup only on destruction, no unload |
+| Per-hardware rate | A single update_rate (recent versions have per-hardware rates) | Per-Control read/write periods via ControlManager |
 
-## 주의 · 한계
+## Caveats and limitations
 
-- claim 은 **약속**입니다. 컨트롤러는 `ControllerContext` 로 모든 interface 를 받으므로, `command_interface_names()` 에 적지 않은 interface 에 쓰면 막을 수 없습니다.
-- `load_controller` 서비스로 새 컨트롤러를 띄우려면 `<이름>.type` 등 파라미터가 **생성자 파라미터 맵에 미리 있어야** 합니다 (없으면 빈 값으로 선언돼 실패).
-- 외부 모드에서는 ControllerManager 가 생성자에서 `export_*_interfaces()` 를 부르므로, `Control` 은 `on_init` 전에도 interface 를 내보낼 수 있어야 합니다 (ControlManager 의 `start()` 는 그 뒤에 불림).
-- 소유 모드의 update 는 노드 타이머(실행기 스레드)에서 돌아 실시간성이 보장되지 않습니다. 실기에서는 외부 모드를 쓰세요.
+- Claims are **a promise**. Controllers receive every interface through `ControllerContext`, so writing to an interface not listed in `command_interface_names()` cannot be prevented.
+- To start a new controller through the `load_controller` service, its parameters such as `<name>.type` **must already be in the constructor's parameter map** (otherwise they are declared empty and loading fails).
+- In external mode the ControllerManager calls `export_*_interfaces()` in its constructor, so a `Control` must be able to export interfaces even before `on_init` (ControlManager's `start()` is called afterwards).
+- In owned mode, update runs on a node timer (executor thread), so real-time behavior is not guaranteed. Use external mode on real hardware.
 
-## 관련 문서
+## Related docs
 
-- [노드 목록](../nodes/README.md)
-- [moveit](../nodes/moveit/README.md) — JTC 로 궤적을 보내는 쪽
-- [nav2](../nodes/nav2/README.md) — `cmd_vel` 을 만드는 쪽
-- [diff_drive_odometry](../nodes/diff_drive_odometry.md) — `joint_states` 만으로 오도메트리를 내는 독립 노드
+- [Node list](../nodes/README.md)
+- [moveit](../nodes/moveit/README.md) — sends trajectories to JTC
+- [nav2](../nodes/nav2/README.md) — produces `cmd_vel`
+- [diff_drive_odometry](../nodes/diff_drive_odometry.md) — standalone node that computes odometry from `joint_states` alone
 
-## 소스 위치
+## Source
 
-- [`engine/include/srf/control/`](../../../engine/include/srf/control/) — `control.hpp` · `controller.hpp` · `controller_manager.hpp` · `control_manager.hpp` · 컨트롤러 헤더
-- [`engine/core/control/`](../../../engine/core/control/) — 구현, `builtin_controllers()` 는 `controller_manager.cpp`
+- [`engine/include/srf/control/`](../../../engine/include/srf/control/) — `control.hpp` · `controller.hpp` · `controller_manager.hpp` · `control_manager.hpp` · controller headers
+- [`engine/core/control/`](../../../engine/core/control/) — implementation; `builtin_controllers()` is in `controller_manager.cpp`
 - [`engine/tests/test_control.cpp`](../../../engine/tests/test_control.cpp) — `control_manager_jsb_jtc_and_switch`

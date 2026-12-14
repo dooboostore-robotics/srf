@@ -1,35 +1,35 @@
-# scheduler — 정해진 시각에 로봇에게 일 시키기 (cron)
+# scheduler — have the robot do work at set times (cron)
 
-> **한 줄 요약**: crontab처럼 "매일 9시", "평일 30분마다", "2026-12-01 14:00 한 번"에 맞춰 **String 액션에 goal을 보냅니다** (예: "분리수거해"). 액션이라 진행·결과·취소를 그대로 받아 회차 기록으로 남기고, 작업 목록(`schedule.yaml`)과 회차 로그(`<이름>.log`)를 파일에 저장해 다시 켜도 이어집니다.
+> **Summary**: Like crontab, **sends a goal to a String action** at times such as "every day at 9", "every 30 minutes on weekdays", or "once at 2026-12-01 14:00" (e.g. "sort the recycling"). Because it uses an action, it receives progress, results, and cancellation directly and keeps them as run records; it saves the job list (`schedule.yaml`) and the run logs (`<name>.log`) to files so everything carries over across restarts.
 
-## 언제 쓰나
+## When to use
 
-- 로봇이 **사람 없이 정해진 시각에** 반복 작업(순찰, 청소, 분리수거, 충전)을 하게 하고 싶을 때.
-- LLM·웹 UI에서 "매일 9시에 ○○ 해 줘"를 등록·수정·삭제·조회하게 하고 싶을 때 — 서비스가 모두 JSON 문자열이라 붙이기 쉽습니다.
-- "지난주에 몇 번 실패했지?" 같은 **실행 기록**이 필요할 때.
+- When you want the robot to do recurring work (patrol, cleaning, recycling, charging) **at set times without a human**.
+- When you want an LLM or web UI to register, update, delete, and list "do X every day at 9" — every service takes JSON strings, so it's easy to hook up.
+- When you need **execution history**, such as "how many times did it fail last week?".
 
-## 동작 그림
+## Flow diagram
 
 ```mermaid
 flowchart LR
-    UI["LLM · 웹 · 다른 노드"] -- "scheduler/add · update · remove<br/>list · history · run · cancel<br/>(String JSON)" --> S[scheduler]
-    S -- "goal (String)<br/>action = 작업의 action<br/>(기본 coordinator/task)" --> A[작업 액션 서버]
+    UI["LLM · web · other nodes"] -- "scheduler/add · update · remove<br/>list · history · run · cancel<br/>(String JSON)" --> S[scheduler]
+    S -- "goal (String)<br/>action = the job's action<br/>(default coordinator/task)" --> A[task action server]
     A -- "feedback · result" --> S
-    S -- "scheduler/status<br/>(String JSON, 래치)" --> UI
-    S <--> F[("directory/<br/>schedule.yaml<br/>작업이름.log")]
+    S -- "scheduler/status<br/>(String JSON, latched)" --> UI
+    S <--> F[("directory/<br/>schedule.yaml<br/>job_name.log")]
 ```
 
-회차(run) 하나의 상태:
+States of a single run:
 
 ```mermaid
 stateDiagram-v2
-    [*] --> running: 때가 됨(schedule) / run 서비스(manual)
-    [*] --> skipped: 때가 됐는데 같은 작업 앞 회차가 아직 running
-    [*] --> failed: 액션 서버 없음 / goal 거절
-    running --> done: Succeeded (결과 JSON이 실패가 아니면)
-    running --> failed: Aborted·Rejected, 또는 결과 stage가 error·hold, ok=false
-    running --> cancelled: Canceled, 결과 stage=cancelled, cancel·remove 서비스
-    running --> timeout: timeout 초 넘음 (goal 취소)
+    [*] --> running: time is due (schedule) / run service (manual)
+    [*] --> skipped: time is due but the job's previous run is still running
+    [*] --> failed: no action server / goal rejected
+    running --> done: Succeeded (unless the result JSON indicates failure)
+    running --> failed: Aborted·Rejected, or result stage error·hold, ok=false
+    running --> cancelled: Canceled, result stage=cancelled, cancel·remove service
+    running --> timeout: exceeded timeout seconds (goal canceled)
     done --> [*]
     failed --> [*]
     cancelled --> [*]
@@ -37,77 +37,77 @@ stateDiagram-v2
     skipped --> [*]
 ```
 
-1초 틱 한 번:
+One 1-second tick:
 
 ```mermaid
 flowchart TD
-    T["tick(지금 벽시계)"] --> R[돌고 있는 회차마다]
-    R --> R1{액션이 끝났나?}
-    R1 -- 예 --> R2[결과로 done/failed/cancelled 정하고 기록으로]
-    R1 -- 아니오 --> R3{"timeout 초 넘었나?"}
-    R3 -- 예 --> R4[goal 취소 · timeout 으로 기록]
-    R --> J[켜진 작업마다]
-    J --> J1{"cron이 이번 분에 맞고<br/>이번 분에 아직 안 보냈나?"}
-    J1 -- 예 --> J2{앞 회차가 아직 도나?}
-    J2 -- 예 --> SK[skipped 기록]
-    J2 -- 아니오 --> ST["goal 보내기 · start 로그<br/>@at 이면 작업을 끔"]
-    R2 & R4 & SK & ST --> C["바뀌었으면 status 발행 + schedule.yaml 저장"]
+    T["tick(current wall clock)"] --> R[for each running run]
+    R --> R1{has the action finished?}
+    R1 -- yes --> R2[decide done/failed/cancelled from the result and record it]
+    R1 -- no --> R3{"exceeded timeout seconds?"}
+    R3 -- yes --> R4[cancel goal · record as timeout]
+    R --> J[for each enabled job]
+    J --> J1{"does cron match this minute<br/>and hasn't fired yet this minute?"}
+    J1 -- yes --> J2{is the previous run still going?}
+    J2 -- yes --> SK[record skipped]
+    J2 -- no --> ST["send goal · start log<br/>disable the job if @at"]
+    R2 & R4 & SK & ST --> C["if anything changed, publish status + save schedule.yaml"]
 ```
 
-## 동작 원리
+## How it works
 
-### 1. cron 문법
+### 1. cron syntax
 
-로컬 시각, **분 단위**입니다.
+Local time, **minute resolution**.
 
 ```
-┌ 분   (0-59)
-│ ┌ 시   (0-23)
-│ │ ┌ 일   (1-31)
-│ │ │ ┌ 월   (1-12)
-│ │ │ │ ┌ 요일 (0-7, 0과 7 = 일요일)
+┌ minute       (0-59)
+│ ┌ hour       (0-23)
+│ │ ┌ day      (1-31)
+│ │ │ ┌ month  (1-12)
+│ │ │ │ ┌ weekday (0-7, 0 and 7 = Sunday)
 * * * * *
 ```
 
-| 칸 표기 | 뜻 | 예 |
+| Field syntax | Meaning | Example |
 |---|---|---|
-| `*` | 전부 | `* * * * *` 매분 |
-| `5` | 그 값 | `0 9 * * *` 매일 09:00 |
-| `1-5` | 범위 | `0 9 * * 1-5` 평일 09:00 |
-| `*/15` | 간격 | `*/15 * * * *` 15분마다 |
-| `1-30/5` | 범위 안 간격 | `1-30/5 * * * *` 1, 6, 11, … 26분 |
-| `5/15` | 그 값부터 끝까지 간격 | `5/15 * * * *` 5, 20, 35, 50분 |
-| `1,15,30` | 목록 | `0 12 1,15 * *` 1일·15일 정오 |
+| `*` | all | `* * * * *` every minute |
+| `5` | that value | `0 9 * * *` every day at 09:00 |
+| `1-5` | range | `0 9 * * 1-5` weekdays at 09:00 |
+| `*/15` | step | `*/15 * * * *` every 15 minutes |
+| `1-30/5` | step within a range | `1-30/5 * * * *` minutes 1, 6, 11, … 26 |
+| `5/15` | step from that value to the end | `5/15 * * * *` minutes 5, 20, 35, 50 |
+| `1,15,30` | list | `0 12 1,15 * *` noon on the 1st and 15th |
 
-- **일과 요일이 둘 다 `*`가 아니면** crontab처럼 "둘 중 하나라도 맞으면" 실행합니다. 한쪽이 `*`면 다른 쪽만 봅니다.
-- 별칭: `@hourly`(`0 * * * *`), `@daily`·`@midnight`(`0 0 * * *`), `@weekly`(`0 0 * * 0`), `@monthly`(`0 0 1 * *`), `@yearly`·`@annually`(`0 0 1 1 *`).
-- **한 번만**: `@at YYYY-MM-DD HH:MM` — 그 분에 한 번 보내고 작업을 `enabled=false`로 끕니다.
-- 칸이 5개가 아니거나 범위 밖이면 `add`/`update`가 `"cron: …"` 오류로 거절합니다.
-- `next_run`은 다음 분부터 1년 안에서 찾습니다 (없으면 빈 문자열).
+- **If neither day nor weekday is `*`**, it runs when "either one matches", as in crontab. If one is `*`, only the other is checked.
+- Aliases: `@hourly` (`0 * * * *`), `@daily`·`@midnight` (`0 0 * * *`), `@weekly` (`0 0 * * 0`), `@monthly` (`0 0 1 * *`), `@yearly`·`@annually` (`0 0 1 1 *`).
+- **Once only**: `@at YYYY-MM-DD HH:MM` — fires once in that minute, then sets the job to `enabled=false`.
+- If there aren't exactly 5 fields or a value is out of range, `add`/`update` rejects it with a `"cron: …"` error.
+- `next_run` is searched from the next minute up to one year ahead (empty string if none).
 
-### 2. 작업(job)과 회차(run)
+### 2. Jobs and runs
 
-- **작업** = `{name, cron, action, goal, enabled, timeout}`.
-  - `name`: 로그 파일 이름이 되므로 **영문·숫자·`_`·`-`만** (`[A-Za-z0-9_-]`).
-  - `action`: goal을 보낼 액션 이름 (기본 `default_action` 파라미터 = `coordinator/task`). 액션 타입은 **Goal·Feedback·Result 모두 `std_msgs/String`** 이어야 합니다.
-  - `goal`: 보낼 문자열 (비면 거절). 보통 자연어 명령이나 JSON.
-  - `timeout`: 초, 기본 3600.
-- **회차** = 한 번 실행: `run_id`(계속 늘어나는 번호), `job`, `trigger`(`schedule`|`manual`), `state`, `started`, `finished`, `seconds`, `feedback`(마지막 진행), `result`.
-- 같은 작업은 **동시에 하나만** 돕니다. 때가 됐는데 앞 회차가 돌고 있으면 그 회차는 `skipped`로 바로 기록합니다. `run` 서비스로 강제 실행할 때 돌고 있으면 오류입니다.
-- 결과 판정: 액션 상태가 `Succeeded`여도 결과가 JSON 객체이고 `stage`가 `error`·`hold`이거나 `ok`가 `false`면 `failed`, `stage`가 `cancelled`면 `cancelled`로 봅니다 (coordinator가 결과를 `stage`로 알리는 것에 맞춤).
+- **Job** = `{name, cron, action, goal, enabled, timeout}`.
+  - `name`: becomes the log file name, so **letters, digits, `_`, and `-` only** (`[A-Za-z0-9_-]`).
+  - `action`: the action to send the goal to (default: the `default_action` parameter = `coordinator/task`). The action type must use **`std_msgs/String` for Goal, Feedback, and Result**.
+  - `goal`: the string to send (rejected if empty). Usually a natural-language command or JSON.
+  - `timeout`: seconds, default 3600.
+- **Run** = one execution: `run_id` (ever-increasing number), `job`, `trigger` (`schedule`|`manual`), `state`, `started`, `finished`, `seconds`, `feedback` (latest progress), `result`.
+- A given job runs **only one at a time**. If the time comes while the previous run is still going, the new run is recorded as `skipped` immediately. Forcing a run with the `run` service while one is running is an error.
+- Result evaluation: even if the action status is `Succeeded`, a result that is a JSON object with `stage` set to `error` or `hold`, or with `ok` set to `false`, counts as `failed`, and `stage` = `cancelled` counts as `cancelled` (matching how the coordinator reports results via `stage`).
 
-### 3. 영속 — `directory` 파라미터
+### 3. Persistence — the `directory` parameter
 
-비우면 아무것도 저장하지 않습니다. 주면:
+If empty, nothing is saved. If set:
 
 ```
 <directory>/
-├── schedule.yaml      ← 작업 목록 (추가·수정·삭제·@at 끄기 등 바뀔 때마다 바로)
-├── morning_patrol.log ← 작업마다 회차 로그 (덧붙이기)
+├── schedule.yaml      ← job list (written immediately on every change: add, update, delete, @at disable, …)
+├── morning_patrol.log ← per-job run log (appended)
 └── recycle.log
 ```
 
-`schedule.yaml` ([`srf::yaml::save`](../README.md#srfutil-도우미)로 임시 파일 → 이름 바꾸기):
+`schedule.yaml` (temporary file → rename, via [`srf::yaml::save`](../README.md#srfutil-helpers)):
 
 ```yaml
 # srf scheduler 작업 목록 — 추가·수정·삭제하면 바로 저장된다. 회차 기록은 같은 폴더의 <이름>.log
@@ -116,71 +116,73 @@ jobs:
   - name: "recycle"
     cron: "0 9 * * *"
     action: "coordinator/task"
-    goal: "분리수거해"
+    goal: "sort the recycling"
     enabled: true
     timeout: 3600
     created: "2026-11-29 10:00"
     created_epoch: 1795928400
 ```
 
-`<이름>.log` — 한 줄 = `"YYYY-MM-DD HH:MM:SS <event> <json>"`:
+The first line is the header comment the node writes (in Korean: "srf scheduler job list — saved immediately on add, update, or delete. Run records are in `<name>.log` in the same folder").
 
-| event | 언제 | 내용 |
+`<name>.log` — one line = `"YYYY-MM-DD HH:MM:SS <event> <json>"`:
+
+| Event | When | Contents |
 |---|---|---|
-| `start` | goal을 보냈을 때 | `run_id`, `trigger`, `action`, `goal` |
-| `progress` | 피드백 JSON의 `stage`가 **바뀔 때만** (피드백은 수십 Hz일 수 있음) | `run_id`, `stage`, `feedback` |
-| `end` | 회차가 끝날 때 (`skipped`·`failed`·`timeout` 포함) | 회차 전체 + `started_epoch`, `finished_epoch` |
+| `start` | When the goal is sent | `run_id`, `trigger`, `action`, `goal` |
+| `progress` | **Only when** the feedback JSON's `stage` **changes** (feedback can be tens of Hz) | `run_id`, `stage`, `feedback` |
+| `end` | When the run ends (including `skipped`, `failed`, `timeout`) | The full run + `started_epoch`, `finished_epoch` |
 
 ```
-2026-11-29 09:00:00 start {"run_id":12,"trigger":"schedule","action":"coordinator/task","goal":"분리수거해"}
+2026-11-29 09:00:00 start {"run_id":12,"trigger":"schedule","action":"coordinator/task","goal":"sort the recycling"}
 2026-11-29 09:00:04 progress {"run_id":12,"stage":"navigating","feedback":{"stage":"navigating"}}
 2026-11-29 09:07:31 end {"run_id":12,"job":"recycle","trigger":"schedule","state":"done",...}
 ```
 
-**다시 켤 때**: `schedule.yaml`에서 작업을 읽고(cron이 틀린 작업은 경고 후 건너뜀), 폴더의 모든 `.log`에서 `end` 줄을 읽어 **기록을 되살립니다** — 지운 작업의 로그도 남아 있으면 포함됩니다. `run_id` 큰 것(최근)이 앞이고, `history_limit`개만 둡니다.
+**On restart**: reads the jobs from `schedule.yaml` (jobs with invalid cron are skipped with a warning) and reads the `end` lines from every `.log` in the folder to **restore history** — logs of deleted jobs are included if they still exist. Higher `run_id`s (most recent) come first, and only `history_limit` entries are kept.
 
-### 4. 상태 토픽
+### 4. Status topic
 
-`<노드이름>/status`(래치)에 `list` 결과 + `history`(최근 20개)를 JSON으로, 무언가 바뀔 때마다 냅니다.
+Publishes the `list` result + `history` (latest 20) as JSON on `<node_name>/status` (latched) whenever anything changes.
 
-## 인터페이스
+## Interface
 
-### 서비스 (모두 `std_msgs/String` JSON → `std_msgs/String` JSON)
+### Services (all `std_msgs/String` JSON → `std_msgs/String` JSON)
 
-성공하면 `{"ok": true, …}`, 실패하면 `{"ok": false, "error": "…"}`.
+On success `{"ok": true, …}`, on failure `{"ok": false, "error": "…"}`.
 
-| 서비스 | 요청 | 응답 (성공 시) |
+| Service | Request | Response (on success) |
 |---|---|---|
-| `<노드이름>/add` | `{"name","cron","goal","action"?,"enabled"?,"timeout"?}` | `{"job": {...}}` |
-| `<노드이름>/update` | `{"name", 바꿀 칸: "cron"·"goal"·"action"·"enabled"·"timeout"}` | `{"job": {...}}` |
-| `<노드이름>/remove` | `{"name"}` (돌고 있으면 취소 후 삭제, 로그는 남음) | `{}` |
-| `<노드이름>/list` | `{}` | `{"now", "jobs": [...], "running": [회차...]}` |
-| `<노드이름>/history` | `{"name"?, "limit"?(기본 20)}` | `{"runs": [...]}` (돌고 있는 것 먼저, 그다음 최근 것부터) |
-| `<노드이름>/run` | `{"name"}` 지금 강제 실행 | `{"run_id"}` |
-| `<노드이름>/cancel` | `{"name"}` 돌고 있는 회차 취소 | `{}` |
+| `<node_name>/add` | `{"name","cron","goal","action"?,"enabled"?,"timeout"?}` | `{"job": {...}}` |
+| `<node_name>/update` | `{"name", fields to change: "cron"·"goal"·"action"·"enabled"·"timeout"}` | `{"job": {...}}` |
+| `<node_name>/remove` | `{"name"}` (cancels first if running, then deletes; the log remains) | `{}` |
+| `<node_name>/list` | `{}` | `{"now", "jobs": [...], "running": [runs...]}` |
+| `<node_name>/history` | `{"name"?, "limit"? (default 20)}` | `{"runs": [...]}` (running ones first, then most recent first) |
+| `<node_name>/run` | `{"name"}` force-run now | `{"run_id"}` |
+| `<node_name>/cancel` | `{"name"}` cancel the running run | `{}` |
 
-작업 JSON: `name, cron, action, goal, enabled, timeout, created, next_run, running, last_state?, last_run?`.
+Job JSON: `name, cron, action, goal, enabled, timeout, created, next_run, running, last_state?, last_run?`.
 
-### 토픽
+### Topics
 
-| 방향 | 이름 | 타입 | QoS |
+| Direction | Name | Type | QoS |
 |---|---|---|---|
-| 출력 | `<노드이름>/status` | `std_msgs/String` (JSON) | `QOS_LATCHED` |
+| Out | `<node_name>/status` | `std_msgs/String` (JSON) | `QOS_LATCHED` |
 
-### 부르는 액션
+### Actions called
 
-작업마다 `action` 이름의 `ActionClient<String, String, String>`.
+An `ActionClient<String, String, String>` named by each job's `action`.
 
-### 파라미터
+### Parameters
 
-| 이름 | 타입 | 기본값 | 검증 | 설명 |
+| Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `directory` | string | `""` | | 저장 폴더 (`""` = 저장 안 함, 생성 시 읽음) |
-| `default_action` | string | `"coordinator/task"` | | `action`을 안 주면 쓸 액션 |
-| `history_limit` | int | `200` | > 0 | 메모리에 둘 회차 수 |
-| `tick_period` | double | `1.0` | ≥ 0 | 틱 주기 (초). `0`이면 타이머 없음 — 시험에서 `tick(t)`를 직접 부름 |
+| `directory` | string | `""` | | Save folder (`""` = don't save; read at construction) |
+| `default_action` | string | `"coordinator/task"` | | Action used when `action` is not given |
+| `history_limit` | int | `200` | > 0 | Number of runs kept in memory |
+| `tick_period` | double | `1.0` | ≥ 0 | Tick period (s). `0` means no timer — tests call `tick(t)` directly |
 
-## 사용 예
+## Example
 
 ```cpp
 #include "srf/nodes/scheduler/scheduler.hpp"
@@ -190,49 +192,49 @@ nodes.push_back(std::make_unique<srf::nodes::Scheduler>(
     std::map<std::string, srf::ParamValue>{{"directory", std::string("artifacts/schedule")}}));
 ```
 
-다른 노드에서 등록:
+Registering from another node:
 
 ```cpp
 const auto reply = call_service<srf::msgs::String, srf::msgs::String>(
     "scheduler/add",
-    srf::msgs::String{R"({"name":"recycle","cron":"0 9 * * 1-5","goal":"분리수거해","timeout":1800})"});
+    srf::msgs::String{R"({"name":"recycle","cron":"0 9 * * 1-5","goal":"sort the recycling","timeout":1800})"});
 auto json = srf::Json::parse(reply.data).value_or(srf::Json());
-if (!json["ok"].as_bool()) logger().warn("등록 실패: %s", json["error"].as_string().c_str());
+if (!json["ok"].as_bool()) logger().warn("add failed: %s", json["error"].as_string().c_str());
 ```
 
-같은 프로세스에서 바로: `scheduler.call("list", srf::Json::object())`.
+Directly in the same process: `scheduler.call("list", srf::Json::object())`.
 
-goal을 받는 쪽(작업 액션 서버) 예:
+Example of the receiving side (task action server):
 
 ```cpp
 srf::ActionServer<srf::msgs::String, srf::msgs::String, srf::msgs::String> task(
     context, "coordinator/task", [](auto& handle) {
       handle.publish_feedback(srf::msgs::String{R"({"stage":"navigating"})"});
-      // ... 일하기, handle.is_cancel_requested() 확인 ...
+      // ... do the work, check handle.is_cancel_requested() ...
       return srf::msgs::String{R"({"stage":"done"})"};
     });
 ```
 
-## ROS 2 와 다른 점
+## Differences from ROS 2
 
-- ROS 2에는 표준 스케줄러 노드가 없습니다 (보통 OS `cron`으로 `ros2 action send_goal`을 부름). SRF는 노드 안에서 액션 결과·진행·취소·시간 제한·건너뜀·기록까지 관리합니다.
+- ROS 2 has no standard scheduler node (people usually call `ros2 action send_goal` from OS `cron`). SRF manages action results, progress, cancellation, time limits, skips, and history inside a node.
 
-## 주의 · 한계
+## Caveats and limitations
 
-- 시각은 **로컬 벽시계**(`std::time`)입니다. 시뮬레이션 시간(`Context::now()`)과 무관하며, 컴퓨터 시간대·시계를 따릅니다.
-- 틱이 1초마다라 실행은 그 분의 첫 틱(최대 약 1초 늦게)에 일어납니다. 프로그램이 꺼져 있던 동안 놓친 시각은 나중에 실행하지 않습니다.
-- "이번 분에 이미 보냄"(`last_fired`)은 파일에 저장하지 않으므로, 같은 분 안에 껐다 켜면 한 번 더 보낼 수 있습니다.
-- `cancel`·`remove`는 액션 서버 응답을 기다리지 않고 바로 `cancelled`로 기록합니다. 서버가 실제로 멈췄는지는 서버 몫입니다.
-- `goal`은 파일에 그대로 저장되므로 비밀 값을 넣지 마세요.
+- Times are the **local wall clock** (`std::time`). They are independent of simulation time (`Context::now()`) and follow the computer's time zone and clock.
+- Ticks run every second, so a job fires on the first tick of its minute (up to about 1 s late). Times missed while the program was off are not run later.
+- "Already fired this minute" (`last_fired`) is not saved to file, so restarting within the same minute can fire once more.
+- `cancel` and `remove` record `cancelled` immediately without waiting for the action server's response. Whether the server actually stopped is up to the server.
+- `goal` is saved to the file verbatim, so don't put secrets in it.
 
-## 관련 문서
+## Related docs
 
-- [엔진 가이드: 액션](../README.md#액션) — Goal/Feedback/Result, 취소, 결과 timeout
-- [map_catalog](map_catalog.md) — 같은 방식(파일 영속)의 다른 노드
+- [Engine guide: actions](../README.md#actions) — Goal/Feedback/Result, cancellation, result timeout
+- [map_catalog](map_catalog.md) — another node with the same file persistence approach
 
-## 소스 위치
+## Source locations
 
 - [`engine/include/srf/nodes/scheduler/scheduler.hpp`](../../../engine/include/srf/nodes/scheduler/scheduler.hpp)
 - [`engine/core/nodes/scheduler/scheduler.cpp`](../../../engine/core/nodes/scheduler/scheduler.cpp)
 - [`engine/include/srf/nodes/scheduler/cron.hpp`](../../../engine/include/srf/nodes/scheduler/cron.hpp) · [`cron.cpp`](../../../engine/core/nodes/scheduler/cron.cpp)
-- 테스트: [`engine/tests/test_scheduler.cpp`](../../../engine/tests/test_scheduler.cpp)
+- Tests: [`engine/tests/test_scheduler.cpp`](../../../engine/tests/test_scheduler.cpp)

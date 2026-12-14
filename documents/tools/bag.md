@@ -1,116 +1,116 @@
-# srf bag — 녹화 · 재생 · 분석
+# srf bag — Record · Replay · Analyze
 
-로봇에서 흐르는 토픽을 파일에 담고, 다시 틀고, 들여다봅니다. 파일은 공개 표준 **MCAP**이라 `mcap` CLI나 Foxglove 같은 도구로도 열립니다.
+Capture the topics flowing on a robot to a file, play them back, and inspect them. Files use the open **MCAP** standard, so tools like the `mcap` CLI or Foxglove can open them too.
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000   # 녹화 (Ctrl+C로 정지)
-srf bag info run1.mcap                                      # 무엇이 담겼나
-srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # 재생
+srf bag record -a -o run1.mcap --robot 192.168.0.10:9000   # record (stop with Ctrl+C)
+srf bag info run1.mcap                                      # what's inside
+srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # replay
 ```
 
-로봇 코드는 바꿀 필요가 없습니다. 로봇 앱이 PeerNetwork로 대기(`--port 9000`)만 하면 됩니다.
+No changes to robot code are needed. The robot app only has to listen with PeerNetwork (`--port 9000`).
 
-> `srf` 의 다른 하위 명령(`topic`, `service`, `discover`)과 공통 옵션은 [srf-cli.md](srf-cli.md)에 있습니다.
+> The other `srf` subcommands (`topic`, `service`, `discover`) and the common options are in [srf-cli.md](srf-cli.md).
 
 ```mermaid
 flowchart LR
-  R["로봇 SRF 앱"] -- "PeerNetwork" --> REC["srf bag record"]
-  REC --> F[("run1.mcap<br/>(MCAP 표준)")]
+  R["Robot SRF app"] -- "PeerNetwork" --> REC["srf bag record"]
+  REC --> F[("run1.mcap<br/>(MCAP standard)")]
   F --> INFO["srf bag info / report"]
   F --> EXP["srf bag export<br/>jsonl · csv · foxglove"]
   F --> PLAY["srf bag play"]
-  PLAY -- "원래 시각 간격·QoS" --> R2["로봇 / 시뮬레이터 / 알고리즘"]
+  PLAY -- "Original timing and QoS" --> R2["Robot / simulator / algorithm"]
   EXP --> FG["Foxglove · pandas …"]
 ```
 
-## `srf` 명령 설치
+## Installing the `srf` command
 
-`srf`는 실행 파일 하나이고 `bag`, `topic`은 그 하위 명령입니다 (`ros2 bag`, `ros2 topic`과 같은 모양). srf를 빌드하면 함께 나옵니다.
+`srf` is a single executable, and `bag` and `topic` are its subcommands (same shape as `ros2 bag`, `ros2 topic`). It is built along with srf.
 
 ```bash
 cmake -S srf -B srf/build -DCMAKE_BUILD_TYPE=Release
 cmake --build srf/build --target srf_cli -j          # → srf/build/tools/srf/srf
-cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (PATH에 ~/.local/bin이 있으면 그냥 `srf`)
+cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (just `srf` if ~/.local/bin is on your PATH)
 ```
 
-- PATH에 넣지 않았다면 전체 경로로 부릅니다: `./srf/build/tools/srf/srf bag info run1.mcap`
-- srf-default-ws에서는 `./build.sh tools`가 빌드하고 경로를 알려 줍니다.
-- 끄기: `-DSRF_BUILD_TOOLS=OFF` (명령만 빼고 라이브러리 `srf::bag`은 남음), `-DSRF_BUILD_BAG=OFF` (둘 다).
+- If it is not on your PATH, call it by full path: `./srf/build/tools/srf/srf bag info run1.mcap`
+- In srf-default-ws, `./build.sh tools` builds it and prints the path.
+- To disable: `-DSRF_BUILD_TOOLS=OFF` (drops only the command; the `srf::bag` library stays), `-DSRF_BUILD_BAG=OFF` (drops both).
 
-## 폴더
+## Layout
 
 ```
 tools/srf/bag/
-├── include/srf/bag/  src/   라이브러리 srf::bag — MCAP, Recorder, Player (앱이 링크해 프로세스 안에서 녹화·재생)
-├── record.cpp play.cpp info.cpp export.cpp report.cpp summary.*   `srf bag` 하위 명령
+├── include/srf/bag/  src/   srf::bag library — MCAP, Recorder, Player (apps link it to record/replay in-process)
+├── record.cpp play.cpp info.cpp export.cpp report.cpp summary.*   `srf bag` subcommands
 └── tests/
 ```
 
-## 명령
+## Commands
 
-| 명령 | 하는 일 |
+| Command | What it does |
 |---|---|
-| `srf bag record -a -o FILE` | 로봇의 모든 토픽 녹화. 나중에 생긴 토픽도 1초마다 찾아 붙는다 |
-| `srf bag record scan odom tf -o FILE` | 고른 토픽만 |
-| `--duration SEC` | 정해진 시간만 녹화 |
-| `srf bag play FILE` | 원래 시각 간격과 원래 QoS로 재생 (latched `map`·`tf_static`은 나중에 붙은 쪽도 받는다) |
-| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | 배속, 반복, 토픽 고르기, 앞부분 건너뛰기 |
-| `--compress` | zstd 청크로 압축 (이 빌드에 libzstd가 있을 때) |
-| `--max-size 500M`, `--max-duration 10m` | 파일 나누기: `run1_0.mcap`, `run1_1.mcap` … 새 파일 맨 앞에 최근 latched 메시지(`map`, `tf_static`)를 다시 써서 파일 하나만 재생해도 된다 |
-| `srf bag play run1_*.mcap` | 나눠 녹화한 파일들을 한 시간축으로 이어서 재생 |
-| `srf bag info FILE...` | 토픽·타입·개수·Hz·크기·끊긴 구간(중앙값의 3배 넘는 간격)·로그 수준별 개수 (나눈 파일은 latched가 파일마다 한 번씩 더 센다) |
-| `srf bag export FILE... --format jsonl -o out.jsonl` | 한 줄에 메시지 하나 (JSON) |
-| `srf bag export FILE... --format csv -o out/` | 토픽마다 CSV (중첩 필드 `a.b`, 짧은 숫자 배열 `a[0]`, 긴 배열은 `a.len`) |
-| `srf bag export FILE... --format foxglove -o fg.mcap` | JSON 메시지로 된 MCAP — Foxglove에서 그래프 |
-| `srf bag report FILE... -o report.html` | 요약 보고서 한 장: 토픽 표·초당 메시지 그래프·끊김·경고/오류 로그·odom 궤적 |
+| `srf bag record -a -o FILE` | Record all of the robot's topics. Topics that appear later are picked up too (checked every second) |
+| `srf bag record scan odom tf -o FILE` | Only the selected topics |
+| `--duration SEC` | Record for a fixed time |
+| `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
+| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning |
+| `--compress` | Compress with zstd chunks (when this build has libzstd) |
+| `--max-size 500M`, `--max-duration 10m` | Split files: `run1_0.mcap`, `run1_1.mcap` … The most recent latched messages (`map`, `tf_static`) are rewritten at the start of each new file, so any single file can be replayed on its own |
+| `srf bag play run1_*.mcap` | Replay split files back to back on a single timeline |
+| `srf bag info FILE...` | Topics, types, counts, Hz, sizes, gaps (intervals over 3× the median), counts per log level (for split files, latched messages are counted once more per file) |
+| `srf bag export FILE... --format jsonl -o out.jsonl` | One message per line (JSON) |
+| `srf bag export FILE... --format csv -o out/` | One CSV per topic (nested fields `a.b`, short numeric arrays `a[0]`, long arrays `a.len`) |
+| `srf bag export FILE... --format foxglove -o fg.mcap` | MCAP with JSON messages — for plotting in Foxglove |
+| `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
-공통 옵션 `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`, `auto` = 자동 발견), `--token TOKEN` (기본: `SRF_TOKEN`). 녹화 파일은 `-o` 대신 `--output` 으로도 줄 수 있습니다. `export`·`report` 도 `-o`/`--output` 둘 다 받습니다.
+Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--token TOKEN` (default: `SRF_TOKEN`). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
-## ROS 2 에서 쓰기 — `srf_bag_to_ros2`
+## Using it with ROS 2 — `srf_bag_to_ros2`
 
-srf bag 은 MCAP 이지만 메시지가 SRF 인코딩이라 `ros2 bag play` 가 바로 읽지 못한다. ROS 환경에서 빌드하는 `bridges/ros2` 패키지의 `srf_bag_to_ros2` 가 두 가지를 해 준다.
+An srf bag is MCAP, but the messages are SRF-encoded, so `ros2 bag play` cannot read it directly. `srf_bag_to_ros2`, from the `bridges/ros2` package built in a ROS environment, does two things:
 
 ```bash
-# 1) 저장된 파일 → ROS 2 bag (rosbag2, mcap, cdr). 이후 ros2 bag play / info 를 그대로 쓴다
+# 1) Saved file → ROS 2 bag (rosbag2, mcap, cdr). Then use ros2 bag play / info as usual
 srf_bag_to_ros2 run1.mcap [run1_1.mcap ...] -o run1_ros2 [--topics imu,odom]
 ros2 bag play run1_ros2
 
-# 2) 변환 없이 ROS 2 토픽으로 바로 재생 (원래 시각 간격 ÷ rate, 파일은 읽으면서 낸다)
+# 2) Replay straight onto ROS 2 topics without converting (original timing ÷ rate, published while reading the file)
 srf_bag_to_ros2 run1.mcap --play [--rate 2] [--loop] [--topics imu,odom]
 ```
 
-- 브리지가 잇는 타입만 바꾼다: TFMessage · LaserScan · Odometry · Imu · JointState · OccupancyGrid · Twist · Path · PoseStamped · PoseWithCovarianceStamped · String · Bool. 나머지(Image · DiagnosticArray · Log · MapMarkers 등)는 건너뛰고 개수를 알린다.
-- 토픽 이름은 `/` + SRF 토픽 이름 (네임스페이스 없음). `map` · `tf_static` 같은 latched 토픽은 `transient_local` 로 낸다.
-- 시각은 파일의 기록 시각(log time)이다. 변환 폴더가 이미 있으면 rosbag2 가 거부한다 (덮어쓰지 않는다).
-- 빌드: ROS 를 source 한 뒤 `cmake -S bridges/ros2 -B build && cmake --build build --target srf_bag_to_ros2` (`rosbag2_cpp` 가 있을 때만 만들어진다).
-- 확인한 것: 8 s 녹화(5,482 메시지·49 토픽) → 5,401 메시지·35 토픽으로 변환, `ros2 bag info` 정상, 두 경로 모두 `/imu` 가 50.0 Hz (원본과 같음). 건너뛴 것은 Image 53 · DiagnosticArray 18 · Log 6 · MapMarkers 4.
-- 반대 방향(ROS bag → srf bag)은 없다.
+- Only types the bridge supports are converted: TFMessage · LaserScan · Odometry · Imu · JointState · OccupancyGrid · Twist · Path · PoseStamped · PoseWithCovarianceStamped · String · Bool. Everything else (Image · DiagnosticArray · Log · MapMarkers, etc.) is skipped and the counts are reported.
+- Topic names are `/` + the SRF topic name (no namespace). Latched topics such as `map` and `tf_static` are published as `transient_local`.
+- Timestamps are the file's log time. If the output folder already exists, rosbag2 refuses (it does not overwrite).
+- Build: after sourcing ROS, `cmake -S bridges/ros2 -B build && cmake --build build --target srf_bag_to_ros2` (built only when `rosbag2_cpp` is available).
+- Verified: an 8 s recording (5,482 messages, 49 topics) → converted to 5,401 messages, 35 topics; `ros2 bag info` is clean; on both paths `/imu` runs at 50.0 Hz (same as the original). Skipped: Image 53 · DiagnosticArray 18 · Log 6 · MapMarkers 4.
+- The reverse direction (ROS bag → srf bag) is not supported.
 
-실시간으로 볼 때는 같은 도구의 `topic` 명령을 씁니다:
+To watch live, use the same tool's `topic` command:
 
 ```bash
-srf topic list            # 토픽과 타입
-srf topic hz scan         # 주기
-srf topic echo rosout     # 실시간 로그 (파일:줄까지)
+srf topic list            # topics and types
+srf topic hz scan         # rate
+srf topic echo rosout     # live log (including file:line)
 ```
 
-## 녹화하는 두 가지 방법
+## Two ways to record
 
-| | 원격 (`srf bag record --robot`) | 로봇 프로세스 안 (`Recorder`) |
+| | Remote (`srf bag record --robot`) | Inside the robot process (`Recorder`) |
 |---|---|---|
-| 코드 수정 | 없음 | 한 줄 (또는 srf-default-ws의 `srf_default_ws_real --record PATH`) |
-| 데이터 경로 | 로봇 → PeerNetwork(TCP) → PC에서 파일로 | 발행 → 탭 → 기록 스레드 → 로봇 디스크 |
-| 로봇 부담 | 구독한 토픽의 네트워크 전송 | 메시지당 포인터 하나를 큐에 넣기 (~150 ns, 아래) |
-| WiFi가 끊기면 | 그동안은 못 담는다 | 빠짐없이 담는다 |
+| Code changes | None | One line (or `srf_default_ws_real --record PATH` in srf-default-ws) |
+| Data path | Robot → PeerNetwork (TCP) → file on the PC | Publish → tap → writer thread → robot disk |
+| Load on the robot | Network transfer of subscribed topics | Pushing one pointer per message onto a queue (~150 ns, see below) |
+| If WiFi drops | Nothing is captured meanwhile | Captures everything |
 
-### 앱 안에서 녹화
+### Recording inside an app
 
 ```cpp
 #include "srf/bag/recorder.hpp"
 
 srf::bag::RecorderOptions bag;
 bag.path = "/data/run1.mcap";
-bag.topics = {"scan", "odom", "tf", "rosout"};   // 비우면 전부
+bag.topics = {"scan", "odom", "tf", "rosout"};   // empty = all
 
 srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::bag::Recorder>(bag)));
 ```
@@ -119,11 +119,11 @@ srf::App app(create_nodes, options, srf::extensions(std::make_unique<srf::bag::R
 target_link_libraries(my_robot PRIVATE srf::core srf::bag)
 ```
 
-- 노드보다 먼저 시작하므로 노드가 생성 중에 내는 `map`, `tf_static`, `robot_description`도 담깁니다.
-- 발행한 스레드는 메시지 포인터(`shared_ptr<const T>`)를 큐에 넣기만 합니다. 복사·인코딩·파일 쓰기는 기록 스레드가 합니다.
-- 기록 스레드가 밀리면 **로봇을 막지 않고** 버린 뒤 개수를 셉니다. 닫을 때 한 줄로 알립니다: `closed run1.mcap: 3060 messages, 1.3 MB, dropped 0, unsupported 360` (`unsupported` = 코덱이 없는 타입이라 못 담은 수).
+- It starts before the nodes, so `map`, `tf_static` and `robot_description` published while nodes are being created are captured too.
+- The publishing thread only pushes the message pointer (`shared_ptr<const T>`) onto a queue. Copying, encoding and file writes happen on the writer thread.
+- If the writer thread falls behind, it drops messages **without blocking the robot** and counts them. On close it reports in one line: `closed run1.mcap: 3060 messages, 1.3 MB, dropped 0, unsupported 360` (`unsupported` = messages that could not be captured because their type has no codec).
 
-### 앱 안에서 재생 — 알고리즘 재현·회귀 테스트
+### Replaying inside an app — reproducing algorithms, regression tests
 
 ```cpp
 #include "srf/bag/player.hpp"
@@ -131,8 +131,8 @@ target_link_libraries(my_robot PRIVATE srf::core srf::bag)
 srf::bag::PlayerOptions play;
 play.path = "run1.mcap";
 play.topics = {"scan", "odom", "tf"};
-play.as_fast_as_possible = true;   // 시각 간격을 기다리지 않는다
-play.drive_clock = true;           // Context가 SimulatedTimeSource면 now()·타이머가 기록된 시각을 따른다
+play.as_fast_as_possible = true;   // don't wait out the time gaps
+play.drive_clock = true;           // if the Context uses SimulatedTimeSource, now() and timers follow the recorded time
 
 auto player = std::make_unique<srf::bag::Player>(play);
 auto* p = player.get();
@@ -140,54 +140,54 @@ srf::App app(make_slam_nodes, sim_time_options, srf::extensions(std::move(player
 p->wait_finished();
 ```
 
-노드 코드는 그대로이고, 실기 센서 대신 녹화 데이터를 받습니다. inline 실행기 + 시뮬레이션 시간이면 매번 같은 순서·같은 결과로 실제보다 빠르게 돕니다.
+Node code stays the same; it receives recorded data instead of live sensors. With the inline executor and simulated time, every run executes in the same order with the same result, faster than real time.
 
-## 파일 형식
+## File format
 
-- MCAP. 레코드: Header, Schema, Channel, Message, Chunk(zstd, `--compress`일 때), DataEnd, Statistics(요약), Footer.
-- 메시지 본문은 SRF 바이너리(`topic_codec`, 네트워크로 보내는 것과 같은 바이트)이고 `message_encoding = "srf"`, 스키마 이름은 SRF 타입 이름(`sensor_msgs/LaserScan` 등)입니다.
-- 채널 메타데이터에 `srf.kind`, `srf.qos.depth`, `srf.qos.durability`를 남겨 재생할 때 원래 QoS로 발행합니다.
-- 공식 MCAP 리더(Python `mcap`)로 압축 없는 파일, zstd 압축 파일, Foxglove용 export 파일의 요약·채널·메시지를 모두 읽을 수 있는 것을 확인했습니다. 녹화 중 꺼져 요약이 없는 파일도 읽은 데까지는 읽습니다.
+- MCAP. Records: Header, Schema, Channel, Message, Chunk (zstd, with `--compress`), DataEnd, Statistics (summary), Footer.
+- Message bodies are SRF binary (`topic_codec`, the same bytes sent over the network) with `message_encoding = "srf"`; the schema name is the SRF type name (`sensor_msgs/LaserScan`, etc.).
+- Channel metadata stores `srf.kind`, `srf.qos.depth` and `srf.qos.durability`, so replay publishes with the original QoS.
+- Verified that the official MCAP reader (Python `mcap`) reads the summary, channels and messages of uncompressed files, zstd-compressed files and Foxglove export files. A file whose recording was cut off (no summary) is still read up to where it ends.
 
-## 내 메시지 타입도 녹화하기
+## Recording your own message types
 
-녹화·재생·네트워크는 토픽 코덱 표에 있는 타입만 다룹니다 (내장: 센서·TF·odom·지도·경로·로그·파라미터 이벤트 등). 내 타입은 한 번 등록하면 됩니다:
+Recording, replay and networking only handle types in the topic codec table (built in: sensors, TF, odom, maps, paths, logs, parameter events, etc.). Register your own type once:
 
 ```cpp
 struct BatteryState { double voltage = 0; double percent = 0; };
-SRF_MESSAGE_NAME(BatteryState, "my_robot/BatteryState")   // 전역 범위
+SRF_MESSAGE_NAME(BatteryState, "my_robot/BatteryState")   // global scope
 
 srf::net::register_topic_type<BatteryState>(
-    64,  // 전송 ID: 64~255 중 하나 (피어끼리 같아야 한다, 1~63은 SRF 예약)
+    64,  // transport ID: one of 64–255 (must match across peers; 1–63 are reserved by SRF)
     [](srf::net::RpcWriter& w, const BatteryState& m) { w.f64(m.voltage); w.f64(m.percent); },
     [](srf::net::RpcReader& r, BatteryState& m) { m.voltage = r.f64(); m.percent = r.f64(); return true; },
-    [](std::string& json, const BatteryState& m) {   // 선택: srf bag export용
+    [](std::string& json, const BatteryState& m) {   // optional: for srf bag export
       json += "{\"voltage\":" + std::to_string(m.voltage) + ",\"percent\":" + std::to_string(m.percent) + "}";
     });
 ```
 
-등록하지 않은 타입은 녹화되지 않고, 닫을 때 `unsupported` 개수로 알립니다.
+Unregistered types are not recorded; their count is reported as `unsupported` on close.
 
-## 비용
+## Cost
 
-`srf_perf`의 `intra.publish_deliver_recording`: 녹화를 켜면 발행→전달이 메시지당 약 120~150 ns 늘고(맥, 같은 메시지 객체를 100만 번 발행하는 최악 조건), 초당 약 400만 개를 녹화하면서 버린 것은 0이었습니다. 로봇 토픽 주기(수십~수백 Hz)에서는 무시할 수준입니다.
+`intra.publish_deliver_recording` in `srf_perf`: with recording on, publish→deliver grows by about 120–150 ns per message (Mac, worst case of publishing the same message object 1 million times), and while recording about 4 million messages per second, nothing was dropped. At robot topic rates (tens to hundreds of Hz) this is negligible.
 
-## 주의 · 아직 없는 것
+## Caveats · Not yet supported
 
-- 액션 이벤트 녹화 (액션마다 코덱이 달라 지금은 `unsupported`로 센다)
-- 색인(Chunk Index/Message Index) — 큰 파일에서 특정 시점으로 바로 가는 재생
-- 원격 녹화(`srf bag record --robot`)는 WiFi가 끊긴 동안은 못 담습니다 — 빠짐없이 담아야 하면 앱 안 `Recorder`를 씁니다.
+- Recording action events (each action has its own codec, so they are currently counted as `unsupported`)
+- Indexes (Chunk Index/Message Index) — seeking directly to a point in time in large files during replay
+- Remote recording (`srf bag record --robot`) captures nothing while WiFi is down — if you need everything, use the in-app `Recorder`.
 
-## 관련 문서
+## Related docs
 
-- [srf 명령 전체](srf-cli.md)
-- [피어 네트워크](../peer-network.md) — 원격 녹화가 붙는 방법
-- [엔진 개념](../engine/README.md) — QoS(latched, KEEP_ALL), Extension
-- [성능 측정](../benchmarks/README.md) — `intra.publish_deliver_recording`
+- [The full srf command](srf-cli.md)
+- [Peer networking](../peer-network.md) — how remote recording attaches
+- [Engine concepts](../engine/README.md) — QoS (latched, KEEP_ALL), Extension
+- [Performance](../benchmarks/README.md) — `intra.publish_deliver_recording`
 
-## 소스 위치
+## Source location
 
 - `tools/srf/bag/include/srf/bag/` — `mcap.hpp`, `recorder.hpp`, `player.hpp`
-- `tools/srf/bag/src/` — 구현
-- `tools/srf/bag/{record,play,info,export,report,summary}.cpp` — `srf bag` 하위 명령
+- `tools/srf/bag/src/` — implementation
+- `tools/srf/bag/{record,play,info,export,report,summary}.cpp` — `srf bag` subcommands
 - `tools/srf/bag/tests/test_bag.cpp`

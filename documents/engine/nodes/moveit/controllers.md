@@ -1,13 +1,13 @@
-# controllers — 궤적 실행 플러그인 (SimpleControllerManager)
+# controllers — trajectory execution plugin (SimpleControllerManager)
 
-> **한 줄 요약**: MoveGroup 이 만든 `JointTrajectory` 를 정해진 이름의 `FollowJointTrajectory` 액션(기본 `joint_trajectory_controller/follow_joint_trajectory`)으로 보내고, 취소를 대신해 주는 플러그인입니다.
+> **Summary**: A plugin that sends the `JointTrajectory` produced by MoveGroup to a `FollowJointTrajectory` action with a fixed name (default `joint_trajectory_controller/follow_joint_trajectory`) and handles cancellation.
 
-## 언제 쓰나
+## When to use
 
-- MoveGroup 이 계획한 궤적을 [JointTrajectoryController](../../control/joint_trajectory_controller.md) 로 실행할 때 (자동).
-- 궤적을 다른 곳(시뮬레이터 직접 · 다른 액션 이름 · 여러 컨트롤러로 나눠 보내기)으로 보내고 싶으면 이 플러그인을 바꿉니다.
+- When a trajectory planned by MoveGroup runs on [JointTrajectoryController](../../control/joint_trajectory_controller.md) (automatic).
+- To send trajectories somewhere else (directly to a simulator, a different action name, split across several controllers), replace this plugin.
 
-## 동작 그림
+## Flow diagram
 
 ```mermaid
 sequenceDiagram
@@ -15,24 +15,24 @@ sequenceDiagram
   participant SCM as SimpleControllerManager
   participant JTC as joint_trajectory_controller
   MG->>SCM: initialize(node, "controller_manager", joint_names)
-  Note over SCM: 파라미터 controller_manager.action 선언<br/>ActionClient 생성
+  Note over SCM: declare parameter controller_manager.action<br/>create ActionClient
   MG->>SCM: send(JointTrajectory)
   SCM->>JTC: send_goal(trajectory, goal_time_tolerance=0.5)
-  JTC-->>SCM: 수락 / 거절
-  SCM-->>MG: ClientGoalHandle (거절·예외면 nullptr)
-  MG->>SCM: cancel(handle)  (취소 · 팔 오류 시)
+  JTC-->>SCM: accepted / rejected
+  SCM-->>MG: ClientGoalHandle (nullptr on rejection or exception)
+  MG->>SCM: cancel(handle)  (on cancel or arm error)
   SCM->>JTC: cancel_goal
 ```
 
-## 동작 원리
+## How it works
 
-- `initialize` 에서 `<name>.action` 파라미터(=`controller_manager.action`)를 읽어 그 이름의 액션 클라이언트를 만듭니다. 넘겨받은 관절 이름은 보관만 하고 쓰지 않습니다.
-- `send` 는 goal 의 `goal_time_tolerance` 를 **0.5 s 로 고정**해 보냅니다 (JTC 는 이 값 대신 자기 파라미터를 씀). 보내다 예외가 나면 `nullptr`.
-- MoveGroup 은 handle 의 `accepted()` · `status()` · `result()` 로 진행과 결과를 봅니다.
+- `initialize` reads the `<name>.action` parameter (= `controller_manager.action`) and creates an action client for that name. The joint names passed in are stored but not used.
+- `send` sends the goal with `goal_time_tolerance` **fixed at 0.5 s** (JTC uses its own parameter instead). If sending throws, it returns `nullptr`.
+- MoveGroup tracks progress and results through the handle's `accepted()`, `status()`, and `result()`.
 
-## 인터페이스
+## Interface
 
-### 플러그인 계약
+### Plugin contract
 
 ```cpp
 class MoveItControllerManagerPlugin {
@@ -43,21 +43,21 @@ class MoveItControllerManagerPlugin {
 };
 ```
 
-### 액션 (클라이언트)
+### Actions (client)
 
-| 이름 | 타입 |
+| Name | Type |
 |---|---|
-| `controller_manager.action` 값 | `control_msgs/FollowJointTrajectory` |
+| value of `controller_manager.action` | `control_msgs/FollowJointTrajectory` |
 
-### 파라미터 (MoveGroup 노드에 선언)
+### Parameters (declared on the MoveGroup node)
 
-| 이름 | 타입 | 기본값 | 설명 |
+| Name | Type | Default | Description |
 |---|---|---|---|
-| `controller_manager.action` | string | `"joint_trajectory_controller/follow_joint_trajectory"` | 보낼 액션 이름 |
+| `controller_manager.action` | string | `"joint_trajectory_controller/follow_joint_trajectory"` | Action name to send to |
 
-등록 이름: `srf_moveit/SimpleControllerManager` (`builtin_controller_managers()`).
+Registered name: `srf_moveit/SimpleControllerManager` (`builtin_controller_managers()`).
 
-## 사용 예
+## Example
 
 ```cpp
 srf::moveit::MoveGroup mg(context, "move_group",
@@ -65,24 +65,24 @@ srf::moveit::MoveGroup mg(context, "move_group",
      {"controller_manager.action", std::string("arm_controller/follow_joint_trajectory")}});
 ```
 
-controller_manager 쪽 JTC 이름이 `arm_controller` 이고 `action_name` 이 기본(`follow_joint_trajectory`)이면 액션 이름은 `arm_controller/follow_joint_trajectory` 입니다.
+If the JTC on the controller_manager side is named `arm_controller` and its `action_name` is the default (`follow_joint_trajectory`), the action name is `arm_controller/follow_joint_trajectory`.
 
-## ROS 2 MoveIt 와 같은 점 · 다른 점
+## Compared with ROS 2 MoveIt
 
-- **같다**: `moveit_simple_controller_manager` 처럼 "정해진 액션 이름으로 FollowJointTrajectory 를 보낸다".
-- **다르다**: 컨트롤러 목록 · 관절 매핑(`controller_names`, `joints`) YAML 이 없고 **액션 하나**만 씁니다. 궤적을 관절별로 나눠 여러 컨트롤러로 보내지 않습니다. 컨트롤러 활성화 · 전환도 하지 않습니다.
+- **Same**: like `moveit_simple_controller_manager`, it "sends FollowJointTrajectory to a fixed action name".
+- **Different**: there is no YAML controller list or joint mapping (`controller_names`, `joints`); it uses **a single action**. It does not split a trajectory by joint across multiple controllers, and it does not activate or switch controllers.
 
-## 주의 · 한계
+## Caveats and limitations
 
-- 궤적의 관절 이름은 MoveGroup 이 `joint_names` + `gripper_left_joint` 로 만듭니다. JTC 의 `joints` 에 있는 관절이 궤적에 하나라도 없으면 JTC 가 `INVALID_TRAJECTORY` 로 끝냅니다 (그리퍼 관절도 JTC 에 넣어야 하는 이유).
-- JTC 가 비활성(inactive)이면 goal 이 거절됩니다. 플러그인은 전환을 해 주지 않습니다 ([move_group 주의](move_group.md#주의--한계)).
+- MoveGroup builds the trajectory's joint names from `joint_names` + `gripper_left_joint`. If any joint in the JTC's `joints` is missing from the trajectory, the JTC ends with `INVALID_TRAJECTORY` (which is why the gripper joint must also be in the JTC).
+- If the JTC is inactive, the goal is rejected. The plugin does not switch it on ([move_group caveats](move_group.md#caveats-and-limitations)).
 
-## 관련 문서
+## Related docs
 
-- [moveit 개요](README.md) · [move_group](move_group.md)
-- [JointTrajectoryController](../../control/joint_trajectory_controller.md) · [control 개요](../../control/README.md)
-- [노드 목록](../README.md)
+- [moveit overview](README.md) · [move_group](move_group.md)
+- [JointTrajectoryController](../../control/joint_trajectory_controller.md) · [control overview](../../control/README.md)
+- [Node list](../README.md)
 
-## 소스 위치
+## Source locations
 
 - [`engine/include/srf/nodes/moveit/controllers/`](../../../../engine/include/srf/nodes/moveit/controllers/) · [`engine/core/nodes/moveit/controllers/`](../../../../engine/core/nodes/moveit/controllers/)

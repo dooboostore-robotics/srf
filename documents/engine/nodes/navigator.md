@@ -1,119 +1,119 @@
-# navigator — 가벼운 내비게이션 (A* 경로 + 경로 따라가기)
+# navigator — lightweight navigation (A* path + path following)
 
-> **한 줄 요약**: `goal_pose`(목표 하나)나 `goal_poses`(여러 목표)를 받아 `map` 위에서 **A\*로 경로**를 만들고, 앞쪽 한 점(lookahead)을 향해 방향을 맞추며 따라갑니다. 결과 속도는 `cmd_vel_nav`로 냅니다. nav2(planner + controller + BT)를 노드 하나로 줄인 최소 버전입니다.
+> **Summary**: Takes `goal_pose` (a single goal) or `goal_poses` (multiple goals), builds a **path with A\*** on `map`, and follows it by steering toward a point ahead (lookahead). The resulting velocity is published on `cmd_vel_nav`. A minimal version of nav2 (planner + controller + BT) squeezed into one node.
 
-## 언제 쓰나
+## When to use
 
-- nav2 전체([nav2 노드들](nav2/README.md))를 띄우기엔 무거운 작은 로봇·데모에서 **지도 위 한 점으로 가기**가 필요할 때.
-- 뷰어에서 "목표 찍기"·"여러 점 경유"·"미리 보기(preview)"를 바로 쓰고 싶을 때.
-- 동적 장애물 회피, 복구 행동, 행동 트리가 필요하면 nav2를 쓰세요.
+- When a small robot or demo needs to **go to a point on the map** and the full nav2 stack ([nav2 nodes](nav2/README.md)) is too heavy.
+- When you want "set goal", "multiple waypoints", and "preview" from the viewer out of the box.
+- If you need dynamic obstacle avoidance, recovery behaviors, or behavior trees, use nav2.
 
-## 동작 그림
+## Flow diagram
 
 ```mermaid
 flowchart LR
-    M["map (래치)"] --> N[navigator]
+    M["map (latched)"] --> N[navigator]
     G["goal_pose<br/>(PoseStamped)"] --> N
     GS["goal_poses<br/>(Path)"] --> N
     P["preview_goal · preview_goals"] --> N
     C["cancel_goal (Empty)"] --> N
     TF["tf: map → base_footprint"] --> N
     N -- "cmd_vel_nav" --> MUX[twist_mux]
-    N -- "plan (래치)" --> V[뷰어]
-    N -- "goal_status (래치)" --> V
-    N -- "global_costmap/costmap<br/>local_costmap/costmap (래치)" --> V
+    N -- "plan (latched)" --> V[viewer]
+    N -- "goal_status (latched)" --> V
+    N -- "global_costmap/costmap<br/>local_costmap/costmap (latched)" --> V
 ```
 
-상태 (`goal_status` 문자열):
+States (`goal_status` string):
 
 ```mermaid
 stateDiagram-v2
-    [*] --> map_ready: map 받음 ("map ready")
+    [*] --> map_ready: map received ("map ready")
     map_ready --> following: goal_pose / goal_poses
-    map_ready --> preview: preview_goal(s) — 경로만 그림
-    following --> aligning: 목표 xy_tolerance 안, 방향이 틀림 ("aligning waypoint")
-    aligning --> waypoint_reached: 중간 목표 방향 맞음 → 다음 구간
+    map_ready --> preview: preview_goal(s) — draws the path only
+    following --> aligning: within goal xy_tolerance, heading off ("aligning waypoint")
+    aligning --> waypoint_reached: intermediate goal heading OK → next segment
     waypoint_reached --> following
-    aligning --> reached: 마지막 목표 방향 맞음 (정지)
+    aligning --> reached: final goal heading OK (stop)
     following --> canceled: cancel_goal
-    following --> map_ready: 새 map (경로 버림)
-    reached --> following: 새 goal
+    following --> map_ready: new map (path discarded)
+    reached --> following: new goal
 ```
 
-## 동작 원리
+## How it works
 
-### 1. 지도 → 비용 격자
+### 1. Map → cost grid
 
-`map`을 받을 때마다 진행 중인 목표를 버리고 격자를 새로 만듭니다.
+Every time `map` arrives, the goal in progress is discarded and the grid is rebuilt.
 
-| 지도 값 | 비용 |
+| Map value | Cost |
 |---|---|
-| −1 (모름) | 255 — **지나가지 않음** (지도 안의 아는 곳에서만 주행) |
-| ≥ 50 (벽) | 254 — 지나가지 않음 |
-| 벽에서 `inflation` m 안 | 거리에 따라 99(벽 바로 옆) → 1(끝) |
-| 나머지 | 0 |
+| −1 (unknown) | 255 — **not traversable** (drives only through known areas of the map) |
+| ≥ 50 (wall) | 254 — not traversable |
+| within `inflation` m of a wall | by distance, from 99 (right next to the wall) → 1 (edge) |
+| everything else | 0 |
 
-크기 0인 지도(map_server `unload_map`)를 받으면 "map unloaded", 형식이 틀리면 "map invalid"로 정지 명령(0)을 냅니다.
+On a size-0 map (map_server `unload_map`) it reports "map unloaded", and on a malformed map "map invalid", publishing a stop command (0).
 
-### 2. A* 경로
+### 2. A* path
 
-- 시작 = TF `map_frame → robot_frame`, 목표 = 메시지 자세 (`frame_id`가 비었거나 `map_frame`이 아니면 TF로 변환).
-- 시작·목표 칸이 막혀 있으면 반경 24칸 안에서 가장 가까운 빈 칸으로 옮깁니다.
-- 8방향 이동(대각선은 양옆 칸이 막혔으면 금지 — 모서리 자르기 방지). 칸 비용은 `이동거리 + 0.01 × 팽창값`이라 벽에서 조금 떨어진 길을 선호합니다.
-- `goal_poses`는 목표를 차례로 이어 구간마다 계획해 하나의 경로로 합칩니다. 한 구간이라도 실패하면 전체를 거절합니다. 변환할 수 없는 목표는 건너뜁니다.
-- 계획 결과는 `plan`(래치)으로 냅니다. `preview_*`는 계획·발행만 하고 움직이지 않습니다.
+- Start = TF `map_frame → robot_frame`; goal = the message pose (transformed via TF if `frame_id` is empty or not `map_frame`).
+- If the start or goal cell is blocked, it moves to the nearest free cell within a radius of 24 cells.
+- 8-way moves (diagonals are forbidden if either side cell is blocked — no corner cutting). Cell cost is `distance moved + 0.01 × inflation value`, so paths slightly away from walls are preferred.
+- `goal_poses` plans each segment between consecutive goals and merges them into one path. If any segment fails, the whole request is rejected. Goals that cannot be transformed are skipped.
+- The plan is published on `plan` (latched). `preview_*` only plans and publishes; the robot doesn't move.
 
-### 3. 따라가기 (`controller_frequency` Hz)
+### 3. Following (`controller_frequency` Hz)
 
-1. 지금 구간 끝까지 거리가 `xy_tolerance` 안이면:
-   - 방향 오차가 `yaw_tolerance` 안 → 중간 목표면 다음 구간("waypoint reached"), 마지막이면 정지("reached").
-   - 아니면 제자리 회전 `w = clamp(1.5 × 오차, ±wz_max)` ("aligning waypoint").
-2. 아니면 경로에서 가장 가까운 점부터 `lookahead` m 이상 떨어진 첫 점을 목표점으로 잡고, 그 방향과의 오차 `e`로
-   - `|e| > 1.2 rad` → 제자리 회전 `w = clamp(1.8e, ±wz_max)`
-   - 그 외 → `v = vx_max × max(0.25, 1 − |e|/1.6)`, `w = clamp(1.8e, ±wz_max)`
-3. `local_costmap/costmap`(로봇 둘레 `local_costmap_size` m 정사각형, 전역 격자에서 잘라 냄)을 `costmap_period`마다 냅니다.
+1. If the distance to the end of the current segment is within `xy_tolerance`:
+   - Heading error within `yaw_tolerance` → for an intermediate goal, next segment ("waypoint reached"); for the final goal, stop ("reached").
+   - Otherwise rotate in place, `w = clamp(1.5 × error, ±wz_max)` ("aligning waypoint").
+2. Otherwise, take as the target the first path point at least `lookahead` m beyond the closest point on the path, and with the heading error `e` toward it:
+   - `|e| > 1.2 rad` → rotate in place, `w = clamp(1.8e, ±wz_max)`
+   - otherwise → `v = vx_max × max(0.25, 1 − |e|/1.6)`, `w = clamp(1.8e, ±wz_max)`
+3. Publishes `local_costmap/costmap` (a `local_costmap_size` m square around the robot, cropped from the global grid) every `costmap_period`.
 
-`cancel_goal`을 받으면 정지 명령과 빈 `plan`을 내고 "canceled"가 됩니다.
+On `cancel_goal`, it publishes a stop command and an empty `plan`, and the state becomes "canceled".
 
-## 인터페이스
+## Interface
 
-### 토픽
+### Topics
 
-| 방향 | 기본 이름 (파라미터) | 타입 | QoS |
+| Direction | Default name (parameter) | Type | QoS |
 |---|---|---|---|
-| 입력 | `map` (`map_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
-| 입력 | `goal_pose` (`goal_topic`) | `geometry_msgs/PoseStamped` | `QOS_DEFAULT` |
-| 입력 | `goal_poses` (`goals_topic`) | `nav_msgs/Path` | `QOS_DEFAULT` |
-| 입력 | `preview_goal` (`preview_goal_topic`) | `geometry_msgs/PoseStamped` | `QOS_DEFAULT` |
-| 입력 | `preview_goals` (`preview_goals_topic`) | `nav_msgs/Path` | `QOS_DEFAULT` |
-| 입력 | `cancel_goal` (`cancel_topic`) | `std_msgs/Empty` | `QOS_DEFAULT` |
-| 입력 | `tf`, `tf_static` | `tf2_msgs/TFMessage` | `QOS_TF` / `QOS_TF_STATIC` |
-| 출력 | `cmd_vel_nav` (`cmd_vel_topic`) | `geometry_msgs/Twist` | `QOS_COMMAND` |
-| 출력 | `plan` (`plan_topic`) | `nav_msgs/Path` | `QOS_LATCHED` |
-| 출력 | `goal_status` (`status_topic`) | `std_msgs/String` | `QOS_LATCHED` (바뀔 때만) |
-| 출력 | `global_costmap/costmap` (`global_costmap_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
-| 출력 | `local_costmap/costmap` (`local_costmap_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
+| In | `map` (`map_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
+| In | `goal_pose` (`goal_topic`) | `geometry_msgs/PoseStamped` | `QOS_DEFAULT` |
+| In | `goal_poses` (`goals_topic`) | `nav_msgs/Path` | `QOS_DEFAULT` |
+| In | `preview_goal` (`preview_goal_topic`) | `geometry_msgs/PoseStamped` | `QOS_DEFAULT` |
+| In | `preview_goals` (`preview_goals_topic`) | `nav_msgs/Path` | `QOS_DEFAULT` |
+| In | `cancel_goal` (`cancel_topic`) | `std_msgs/Empty` | `QOS_DEFAULT` |
+| In | `tf`, `tf_static` | `tf2_msgs/TFMessage` | `QOS_TF` / `QOS_TF_STATIC` |
+| Out | `cmd_vel_nav` (`cmd_vel_topic`) | `geometry_msgs/Twist` | `QOS_COMMAND` |
+| Out | `plan` (`plan_topic`) | `nav_msgs/Path` | `QOS_LATCHED` |
+| Out | `goal_status` (`status_topic`) | `std_msgs/String` | `QOS_LATCHED` (only on change) |
+| Out | `global_costmap/costmap` (`global_costmap_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
+| Out | `local_costmap/costmap` (`local_costmap_topic`) | `nav_msgs/OccupancyGrid` | `QOS_LATCHED` |
 
-빈 `goal_poses`(poses 0개)를 받으면 목표를 지우고 정지합니다 ("no goals").
+An empty `goal_poses` (0 poses) clears the goals and stops ("no goals").
 
-### 파라미터
+### Parameters
 
-| 이름 | 타입 | 기본값 | 검증 | 설명 |
+| Name | Type | Default | Validation | Description |
 |---|---|---|---|---|
-| `map_topic` 등 토픽 이름 11개 | string | 위 표 | | 생성 시에만 읽음 |
+| `map_topic` and the other 11 topic names | string | see table above | | Read at construction only |
 | `map_frame` | string | `"map"` | | |
 | `robot_frame` | string | `"base_footprint"` | | |
-| `controller_frequency` | double | `20.0` | > 0 | 제어 주기 (Hz, 생성 시) |
-| `vx_max` | double | `0.20` | > 0 | 최대 선속도 (m/s) |
-| `wz_max` | double | `1.0` | > 0 | 최대 각속도 (rad/s) |
-| `lookahead` | double | `0.35` | > 0 | 목표점 거리 (m) |
-| `inflation` | double | `0.24` | > 0 | 벽 팽창 반경 (m, 지도 받을 때 적용) |
-| `xy_tolerance` | double | `0.20` | > 0 | 도착 거리 (m) |
-| `yaw_tolerance` | double | `0.35` | > 0 | 도착 방향 (rad) |
-| `local_costmap_size` | double | `4.0` | > 0 | 지역 costmap 한 변 (m) |
-| `costmap_period` | double | `0.5` | > 0 | 지역 costmap 발행 주기 (초) |
+| `controller_frequency` | double | `20.0` | > 0 | Control rate (Hz, at construction) |
+| `vx_max` | double | `0.20` | > 0 | Max linear velocity (m/s) |
+| `wz_max` | double | `1.0` | > 0 | Max angular velocity (rad/s) |
+| `lookahead` | double | `0.35` | > 0 | Target point distance (m) |
+| `inflation` | double | `0.24` | > 0 | Wall inflation radius (m, applied when a map arrives) |
+| `xy_tolerance` | double | `0.20` | > 0 | Arrival distance (m) |
+| `yaw_tolerance` | double | `0.35` | > 0 | Arrival heading (rad) |
+| `local_costmap_size` | double | `4.0` | > 0 | Local costmap side length (m) |
+| `costmap_period` | double | `0.5` | > 0 | Local costmap publish period (s) |
 
-## 사용 예
+## Example
 
 ```cpp
 #include "srf/nodes/navigator.hpp"
@@ -122,7 +122,7 @@ nodes.push_back(std::make_unique<srf::nodes::Navigator>(
     context, "navigator",
     std::map<std::string, srf::ParamValue>{{"vx_max", 0.3}, {"inflation", 0.3}}));
 
-// 다른 노드에서 목표 보내기
+// Send a goal from another node
 srf::msgs::PoseStamped goal;
 goal.header.frame_id = "map";
 goal.pose.position = {2.0, 1.0, 0.0};
@@ -130,28 +130,28 @@ goal.pose.orientation = srf::tfmath::from_yaw(1.57);
 publish("goal_pose", goal);
 ```
 
-상태: `navigator.active()`, `path_size()`.
+State: `navigator.active()`, `path_size()`.
 
-## ROS 2 와 다른 점
+## Differences from ROS 2
 
-- nav2는 planner_server·controller_server·bt_navigator·behavior_server와 액션(`navigate_to_pose`)으로 나뉩니다. 이 노드는 **토픽만으로** 목표를 받고 결과를 `goal_status` 문자열로 알립니다 (액션 아님). 액션이 필요하면 [nav2](nav2/README.md)를 쓰세요.
-- 장애물은 **지도에 있는 것만** 피합니다 (라이다를 보지 않음). 실시간 장애물은 [collision_monitor](collision_monitor.md)가 막습니다.
-- 헤더 주석은 "pure pursuit"이라고 하지만 실제 제어는 곡률 계산이 아니라 **목표점 방향 오차에 비례한 각속도** + 오차에 따라 줄인 선속도입니다.
+- nav2 is split into planner_server, controller_server, bt_navigator, and behavior_server, connected by actions (`navigate_to_pose`). This node takes goals **over topics only** and reports results as the `goal_status` string (not an action). If you need actions, use [nav2](nav2/README.md).
+- It avoids **only obstacles on the map** (it doesn't look at the lidar). Real-time obstacles are handled by [collision_monitor](collision_monitor.md).
+- The header comment says "pure pursuit", but the actual control is not a curvature computation; it is **angular velocity proportional to the heading error toward the target point** plus linear velocity reduced according to that error.
 
-## 주의 · 한계
+## Caveats and limitations
 
-- 모르는 칸(−1)은 지나가지 않으므로 SLAM 중 아직 안 본 곳으로는 계획되지 않습니다.
-- 지도가 새로 오면(매핑 중 1초마다 올 수 있음) **진행 중인 목표가 취소**됩니다. 매핑 중 주행에는 [frontier_explorer](frontier_explorer.md) + nav2를 쓰세요.
-- 위치(`map → base_footprint` TF)가 없으면 "no map pose (2D Pose Estimate first)"로 거절합니다.
-- 후진은 하지 않습니다.
+- Unknown cells (−1) are not traversable, so during SLAM it won't plan into areas not yet seen.
+- When a new map arrives (possibly every second during mapping), **the goal in progress is canceled**. For driving while mapping, use [frontier_explorer](frontier_explorer.md) + nav2.
+- Without a pose (`map → base_footprint` TF), it rejects the goal with "no map pose (2D Pose Estimate first)".
+- It never drives backward.
 
-## 관련 문서
+## Related docs
 
-- [twist_mux](twist_mux.md) — `cmd_vel_nav`(우선순위 10)와 사람 조종을 섞음
-- [cartographer](cartographer.md) · [map_server](map_server.md) — 지도와 위치
-- [nav2](nav2/README.md) — 완전한 내비게이션 스택
+- [twist_mux](twist_mux.md) — mixes `cmd_vel_nav` (priority 10) with human control
+- [cartographer](cartographer.md) · [map_server](map_server.md) — map and pose
+- [nav2](nav2/README.md) — the full navigation stack
 
-## 소스 위치
+## Source locations
 
 - [`engine/include/srf/nodes/navigator.hpp`](../../../engine/include/srf/nodes/navigator.hpp)
 - [`engine/core/nodes/navigator.cpp`](../../../engine/core/nodes/navigator.cpp)
