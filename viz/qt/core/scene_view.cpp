@@ -672,9 +672,9 @@ std::optional<std::string> SceneView::resolve_mesh_path(const std::string& filen
     return std::nullopt;  // turtlebot3 base/wheel 메시는 기존 collision 도형으로 그린다
   }
   const std::string relative = filename.substr(std::char_traits<char>::length(kPrefix));
-  for (const char* root : {"srf-default-ws/engine/description/", "srf-default-ws/simulator/robot/",
-                           "srf-default-ws/robot/description/",
-                           "../srf-default-ws/engine/description/", "../../srf-default-ws/engine/description/"}) {
+  for (const char* root : {"default-ws/engine/description/", "default-ws/simulator/robot/",
+                           "default-ws/robot/description/",
+                           "../default-ws/engine/description/", "../../default-ws/engine/description/"}) {
     const std::string candidate = std::string(root) + relative;
     if (std::filesystem::is_regular_file(candidate)) {
       return candidate;

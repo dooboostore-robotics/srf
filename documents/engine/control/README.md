@@ -207,7 +207,7 @@ srf::control::ControllerManager manager(
 (void)manager.switch_controller({"arm_command_controller"}, {"joint_trajectory_controller"});
 ```
 
-### ② External mode (real-robot app, same approach as the `srf-recycling-ws` engine)
+### ② External mode (real-robot app, same approach as the `recycling-ws` engine (srf-examples))
 
 ```cpp
 #include "srf/control/control_manager.hpp"

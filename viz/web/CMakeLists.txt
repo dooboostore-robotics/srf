@@ -30,7 +30,7 @@ set_target_properties(srf_viz_web PROPERTIES
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/viz/web"
 )
 
-# 프로젝트별 웹 Viz 앱 (예: srf-default-ws/viz/web). 프로젝트가 자기 main/JS를 가진다.
+# 프로젝트별 웹 Viz 앱 (예: default-ws/viz/web). 프로젝트가 자기 main/JS를 가진다.
 set(SRF_VIZ_WEB_PROJECT_DIR "" CACHE PATH "Optional project-specific viz-web plugin/app directory")
 if(SRF_VIZ_WEB_PROJECT_DIR)
   add_subdirectory(${SRF_VIZ_WEB_PROJECT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/project)

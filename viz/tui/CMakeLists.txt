@@ -43,7 +43,7 @@ if(SRF_BUILD_TESTS)
   add_test(NAME srf_viz_tui_tests COMMAND srf_viz_tui_tests)
 endif()
 
-# 프로젝트별 TUI 플러그인/앱 (예: srf-default-ws/viz/tui). 프로젝트가 자기 main을 가진다.
+# 프로젝트별 TUI 플러그인/앱 (예: default-ws/viz/tui). 프로젝트가 자기 main을 가진다.
 set(SRF_VIZ_TUI_PROJECT_DIR "" CACHE PATH "Optional project-specific viz/tui plugin/app directory")
 if(SRF_VIZ_TUI_PROJECT_DIR)
   add_subdirectory(${SRF_VIZ_TUI_PROJECT_DIR} ${CMAKE_CURRENT_BINARY_DIR}/project)

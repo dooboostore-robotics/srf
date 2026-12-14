@@ -34,7 +34,7 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (jus
 ```
 
 - If it is not on your PATH, call it by full path: `./srf/build/tools/srf/srf bag info run1.mcap`
-- In srf-default-ws, `./build.sh tools` builds it and prints the path.
+- In default-ws, `./build.sh tools` builds it and prints the path.
 - To disable: `-DSRF_BUILD_TOOLS=OFF` (drops only the command; the `srf::bag` library stays), `-DSRF_BUILD_BAG=OFF` (drops both).
 
 ## Layout
@@ -98,7 +98,7 @@ srf topic echo rosout     # live log (including file:line)
 
 | | Remote (`srf bag record --robot`) | Inside the robot process (`Recorder`) |
 |---|---|---|
-| Code changes | None | One line (or `srf_default_ws_real --record PATH` in srf-default-ws) |
+| Code changes | None | One line (or `srf_default_ws_real --record PATH` in default-ws) |
 | Data path | Robot → PeerNetwork (TCP) → file on the PC | Publish → tap → writer thread → robot disk |
 | Load on the robot | Network transfer of subscribed topics | Pushing one pointer per message onto a queue (~150 ns, see below) |
 | If WiFi drops | Nothing is captured meanwhile | Captures everything |

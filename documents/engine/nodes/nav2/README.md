@@ -24,7 +24,7 @@
 
 ## Data flow
 
-This is the configuration used in the actual app (the `srf-recycling-ws` engine). The nav2 nodes publish velocity on **`cmd_vel_nav`**, and downstream `twist_mux` → `velocity_smoother` → `collision_monitor` mix it with teleop, smooth it, and prevent collisions before sending the final `cmd_vel` to the wheel controller.
+This is the configuration used in the actual app (the `recycling-ws` engine (srf-examples)). The nav2 nodes publish velocity on **`cmd_vel_nav`**, and downstream `twist_mux` → `velocity_smoother` → `collision_monitor` mix it with teleop, smooth it, and prevent collisions before sending the final `cmd_vel` to the wheel controller.
 
 ```mermaid
 flowchart LR
