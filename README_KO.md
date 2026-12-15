@@ -176,6 +176,15 @@ srf service call prompt/submit "put the can in"      # String 요청/응답 serv
 srf discover                                         # 같은 네트워크의 SRF 앱(UDP announce)
 ```
 
+recycling-ws 시뮬레이터에 대고 돌린 결과:
+
+```text
+$ srf topic hz scan --robot 127.0.0.1:9000
+scan: 10.01 Hz  (min 98.4 ms, max 100.8 ms, n=10)
+scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
+scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
+```
+
 `--robot`의 기본값은 `$SRF_ROBOT`, 없으면 `127.0.0.1:9000`입니다. `--robot auto`는 찾은 로봇이 하나뿐일 때 거기에 붙습니다. 토큰 인증이 필요한 로봇에는 `--token`(또는 `$SRF_TOKEN`)을 씁니다. 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## 녹화 (srf::bag)
@@ -186,6 +195,19 @@ srf bag info run1.mcap                                   # 분석
 srf bag play run1.mcap --robot 127.0.0.1:9000            # 재생
 srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # 요약 리포트
+```
+
+```text
+$ srf bag info run1.mcap        # recycling-ws 시뮬레이터 6 초
+file:      run1.mcap
+size:      737.3 KB
+duration:  5.79 s
+messages:  1572
+
+topic                        type                                 count        Hz       size  gaps (>3x median)
+odom                         nav_msgs/Odometry                      194      33.3   137.7 KB  0
+tf                           tf2_msgs/TFMessage                    1320     228.2   462.2 KB  51 (max 0.02s)
+scan                         sensor_msgs/LaserScan                   58      10.0    87.4 KB  0
 ```
 
 파일은 표준 MCAP이므로 `mcap` CLI와 Foxglove에서도 열립니다. 대신 로봇 프로세스 안에서 녹화하려면(WiFi가 끊겨도 잃는 데이터가 없습니다) `srf_engine::App`에 `srf::bag::Recorder` 확장을 추가하고 `srf::bag`을 링크하세요. 자세한 내용은 [docs/bag.md](docs/bag.md)에 있습니다.

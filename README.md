@@ -176,6 +176,15 @@ srf service call prompt/submit "put the can in"      # String request/response s
 srf discover                                         # SRF apps on the same network (UDP announce)
 ```
 
+Against the recycling-ws simulator:
+
+```text
+$ srf topic hz scan --robot 127.0.0.1:9000
+scan: 10.01 Hz  (min 98.4 ms, max 100.8 ms, n=10)
+scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
+scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
+```
+
 `--robot` defaults to `$SRF_ROBOT`, else `127.0.0.1:9000`; `--robot auto` attaches to the only robot found. `--token` (or `$SRF_TOKEN`) for robots that require token authentication. All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## Recording (srf::bag)
@@ -186,6 +195,19 @@ srf bag info run1.mcap                                   # analyze
 srf bag play run1.mcap --robot 127.0.0.1:9000            # replay
 srf bag export run1.mcap --format csv -o out/            # export (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # summary report
+```
+
+```text
+$ srf bag info run1.mcap        # six seconds of the recycling-ws simulator
+file:      run1.mcap
+size:      737.3 KB
+duration:  5.79 s
+messages:  1572
+
+topic                        type                                 count        Hz       size  gaps (>3x median)
+odom                         nav_msgs/Odometry                      194      33.3   137.7 KB  0
+tf                           tf2_msgs/TFMessage                    1320     228.2   462.2 KB  51 (max 0.02s)
+scan                         sensor_msgs/LaserScan                   58      10.0    87.4 KB  0
 ```
 
 Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record inside the robot process instead (nothing is lost when WiFi drops), add the `srf::bag::Recorder` extension to your `srf_engine::App` and link `srf::bag`. Details in [docs/bag.md](docs/bag.md).
