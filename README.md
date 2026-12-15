@@ -1,3 +1,5 @@
+English · [한국어](README_KO.md)
+
 # SRF — Simple Robot Framework
 
 **Robot software that is simple, fast and approachable for anyone — with every number out in the open.**
@@ -40,9 +42,11 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 | Repo | What it is |
 |---|---|
 | **srf** (this repo) | The `srf` command (`topic` · `service` · `bag` · `discover`), the `srf::bag` record/replay library, and the family docs |
-| [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | The core library `srf_engine::srf_engine`: nodes, topics + QoS, executor, TF, PeerNetwork and the built-in nodes (SLAM, map files and markers, control) — start here to write nodes |
+| [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | The core library `srf_engine::srf_engine`: nodes, topics + QoS, executor, parameters, services, actions, PeerNetwork, hardware control, command muxes — start here to write nodes |
 | [srf-nav](https://github.com/dooboostore-robotics/srf-nav) | Navigation `srf_nav::srf_nav`: Nav2-style stack (costmaps, planners, controllers, behaviors, BT navigator), navigator, velocity smoother, collision monitor, map server / saver / catalog, frontier exploration, the nav2 messages; navigation and map panels for the viewers |
 | [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) | Arm `srf_manipulation::srf_manipulation`: MoveIt-style planning (move_group, kinematics, planners, execution), arm servo, URDF arm chain, the moveit messages; a manipulator panel for the Qt viewer |
+| [srf-tf](https://github.com/dooboostore-robotics/srf-tf) | Coordinate transforms `srf_tf::srf_tf`: the TF buffer, listener and broadcasters, robot_state_publisher (URDF → TF), tf_echo |
+| [srf-localization](https://github.com/dooboostore-robotics/srf-localization) | Localization `srf_localization::srf_localization`: wheel odometry (diff_drive_odometry) and the odometry + IMU EKF |
 | [srf-cartographer](https://github.com/dooboostore-robotics/srf-cartographer) | 2D SLAM `srf_cartographer::srf_cartographer`: scan matching against a probability grid, `map → odom` TF, mapping / localization modes |
 | [srf-map](https://github.com/dooboostore-robotics/srf-map) | Maps `srf_map::srf_map`: nav2 map files (map_io) and the map_marker node (named markers and keepout / speed zones, `markers.yaml`) |
 | [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler) | Scheduler `srf_scheduler::srf_scheduler`: sends goals to String actions at cron times ("every day at 9, sort the recycling"); jobs and run logs persist to files |
