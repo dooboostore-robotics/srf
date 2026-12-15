@@ -203,7 +203,7 @@ One subcommand = one file. To add a new command:
 
 ## Source location
 
-- [`src/cli/main.cpp`](../src/cli/main.cpp) — usage (`kUsage`) and dispatch
+- [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
 - [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--token`/`--timeout`, connection, remote topics
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `hz.cpp`, `echo.cpp`, `discover.cpp`
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)

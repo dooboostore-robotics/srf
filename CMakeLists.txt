@@ -71,7 +71,7 @@ endif()
 # The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/).
 if(SRF_BUILD_TOOLS)
   add_executable(srf_cli
-    src/cli/main.cpp
+    src/main.cpp
     src/cli/common.cpp
     src/cli/bag/record.cpp
     src/cli/bag/play.cpp

@@ -187,7 +187,8 @@ Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record
 ```
 include/srf/bag/   srf::bag public headers — mcap.hpp, recorder.hpp, player.hpp
 src/bag/           srf::bag implementation (MCAP writer/reader, Recorder, Player)
-src/cli/           the srf command — main.cpp, common.*, topic/, service/, bag/
+src/main.cpp       the srf command entry point: usage and dispatch to src/cli/
+src/cli/           the srf sub-commands — common.*, topic/, service/, bag/
 tests/             srf_bag_tests
 docs/              docs for this repo + the family index
 ```
