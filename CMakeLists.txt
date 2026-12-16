@@ -83,6 +83,7 @@ if(SRF_BUILD_TOOLS)
     src/cli/topic/hz.cpp
     src/cli/topic/echo.cpp
     src/cli/topic/discover.cpp
+    src/cli/graph.cpp
     src/cli/service/call.cpp)
   set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
   target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)

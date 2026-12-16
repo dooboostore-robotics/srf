@@ -28,7 +28,7 @@ extern std::atomic<bool> g_stop;  // Ctrl+C
 
 
 // 값 없는 플래그 (나머지 "-x 값" 은 옵션)
-inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "-h", "--help"};
+inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "-h", "--help"};
 std::string robot_address(const srf_engine::Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
 // 로봇에 붙는 Context 설정. --token(없으면 SRF_TOKEN)이 있으면 토큰 인증을 건다.
@@ -50,6 +50,7 @@ int topic_list(const srf_engine::Args& args);
 int topic_hz(const srf_engine::Args& args);
 int topic_echo(const srf_engine::Args& args);
 int discover_command(const srf_engine::Args& args);
+int graph_command(const srf_engine::Args& args);
 int service_call(const srf_engine::Args& args);
 
 }  // namespace srf::cli

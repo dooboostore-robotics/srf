@@ -27,6 +27,7 @@ const char* kUsage =
     "  service call NAME [TEXT]                               String 요청·응답 서비스 호출 (예: prompt/submit)\n"
     "\n"
     "  discover [--seconds N]                              같은 네트워크의 SRF 앱 찾기\n"
+    "  graph [--services]                                  붙은 App 들 · 연결 (바이트 · 큐 · 버림) · 토픽별 내는 App · 서비스 주인\n"
     "\n"
     "공통: --robot HOST:PORT  (auto = 자동 발견, 기본: 환경 변수 SRF_ROBOT, 없으면 127.0.0.1:9000)\n"
     "      --token TOKEN      로봇이 토큰 인증을 걸었을 때 (기본: 환경 변수 SRF_TOKEN)\n"
@@ -39,6 +40,14 @@ int main(int argc, char** argv) {
   std::signal(SIGTERM, [](int) { g_stop = true; });
   if (argc >= 2 && std::string(argv[1]) == "discover") {
     return discover_command(srf_engine::Args(std::vector<std::string>(argv + 2, argv + argc), kFlags, argv[0]));
+  }
+  if (argc >= 2 && std::string(argv[1]) == "graph") {
+    try {
+      return graph_command(srf_engine::Args(std::vector<std::string>(argv + 2, argv + argc), kFlags, argv[0]));
+    } catch (const std::exception& error) {
+      std::fprintf(stderr, "srf: %s\n", error.what());
+      return 1;
+    }
   }
   if (argc < 3) {
     std::fputs(kUsage, argc >= 2 && (std::string(argv[1]) == "-h" || std::string(argv[1]) == "--help") ? stdout : stderr);
