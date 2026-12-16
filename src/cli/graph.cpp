@@ -1,5 +1,7 @@
 #include "common.hpp"
 
+#include <functional>
+
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/util/json.hpp"
 
@@ -13,6 +15,17 @@ std::string human(double bytes) {
   while (bytes >= 1024.0 && unit < 4) bytes /= 1024.0, ++unit;
   char text[32];
   std::snprintf(text, sizeof(text), unit == 0 ? "%.0f%s" : "%.1f%s", bytes, units[unit]);
+  return text;
+}
+
+// 왕복 지연 · 속도 (붙인 쪽에서 본 것: ↑ 보냄 ↓ 받음)
+std::string link_stats(const srf_engine::Json& link) {
+  const double rtt = link["rtt_ms"].as_double(-1.0);
+  char text[96];
+  char rtt_text[24] = "-";
+  if (rtt >= 0.0) std::snprintf(rtt_text, sizeof(rtt_text), rtt < 10.0 ? "%.1fms" : "%.0fms", rtt);
+  std::snprintf(text, sizeof(text), "rtt %s  ↑%s/s ↓%s/s", rtt_text,
+                human(link["tx_rate"].as_double()).c_str(), human(link["rx_rate"].as_double()).c_str());
   return text;
 }
 
@@ -77,6 +90,50 @@ int graph_command(const srf_engine::Args& args) {
                 listen ? std::to_string(listen).c_str() : "-", entry["token"].as_bool() ? "yes" : "-", join(servers).c_str());
   }
 
+  // 트리: 받은 쪽 (서버) 이 부모, 붙인 쪽 (클라이언트) 이 자식. 아무 데도 안 붙은 App 이 뿌리.
+  //   여러 서버에 붙은 App 은 각 부모 아래 다시 나온다 ("위" — 그 아래는 한 번만). 고리여도 끝난다
+  std::map<std::string, std::vector<std::string>> children;  // 부모 id → 자식 id (모르는 App 은 "?이름")
+  std::set<std::string> has_parent;
+  std::map<std::string, std::string> via;  // "자식|부모" → 그 연결의 rtt · 속도
+  for (const auto& entry : apps) {
+    const std::string id = entry["id"].as_string();
+    for (const auto& link : entry["links"].as_array()) {
+      const std::string other = link["id"].as_string();
+      if (other == self) continue;
+      if (link["dir"].as_string() == "out" && label.count(other)) {
+        children[other].push_back(id);
+        has_parent.insert(id);
+        via[id + "|" + other] = link_stats(link);
+      } else if (link["dir"].as_string() == "in" && !label.count(other)) {
+        children[id].push_back("?" + link["app"].as_string());  // 붙었지만 srf/apps 에 답하지 않는 App (옛 버전)
+        via["?" + link["app"].as_string() + "|" + id] = link_stats(link) + " (부모에서 본 것)";
+      }
+    }
+  }
+  std::set<std::string> shown;
+  std::function<void(const std::string&, const std::string&, const std::string&, bool, bool)> print_tree =
+      [&](const std::string& id, const std::string& parent, const std::string& prefix, bool root, bool last) {
+        const bool unknown = id[0] == '?';
+        const bool again = !unknown && shown.count(id);
+        std::string listen;
+        for (const auto& entry : apps)
+          if (entry["id"].as_string() == id && entry["listen"].as_int()) listen = "  :" + std::to_string(entry["listen"].as_int());
+        const auto stats = via.find(id + "|" + parent);
+        std::printf("  %s%s%s%s%s%s\n", prefix.c_str(), root ? "" : (last ? "└─ " : "├─ "),
+                    unknown ? (id.substr(1) + " (응답 없음)").c_str() : label[id].c_str(), listen.c_str(),
+                    stats == via.end() ? "" : ("   " + stats->second).c_str(), again ? "  (위)" : "");
+        if (unknown || again) return;
+        shown.insert(id);
+        const auto& kids = children[id];
+        for (std::size_t i = 0; i < kids.size(); ++i)
+          print_tree(kids[i], id, root ? "" : prefix + (last ? "   " : "│  "), false, i + 1 == kids.size());
+      };
+  std::printf("\n트리 (부모 = 받은 쪽, 자식 = 거기 붙은 App · rtt 왕복 지연 · ↑자식이 보냄 ↓자식이 받음)\n");
+  for (const auto& entry : apps)
+    if (!has_parent.count(entry["id"].as_string())) print_tree(entry["id"].as_string(), "", "", true, true);
+  for (const auto& entry : apps)  // 뿌리 없이 고리로만 이어진 App 들
+    if (!shown.count(entry["id"].as_string())) print_tree(entry["id"].as_string(), "", "", true, true);
+
   std::printf("\n연결 (붙인 쪽 → 받은 쪽, 숫자는 붙인 쪽에서 본 것)\n");
   for (const auto& entry : apps) {
     const std::string from = label[entry["id"].as_string()];
@@ -86,8 +143,8 @@ int graph_command(const srf_engine::Args& args) {
       const bool out = link["dir"].as_string() == "out";
       if (!out && label.count(other)) continue;  // 받은 쪽 몫 — 붙인 쪽이 이미 보였다
       const std::string to = label.count(other) ? label[other] : link["app"].as_string() + " (응답 없음)";
-      std::printf("  %s %s %s  %s  보냄 %s 받음 %s  큐 %lld (%s) 버림 %lld%s\n", from.c_str(), out ? "→" : "←", to.c_str(),
-                  link["endpoint"].as_string().c_str(), human(link["tx_bytes"].as_double()).c_str(),
+      std::printf("  %s %s %s  %s  %s  누적 보냄 %s 받음 %s  큐 %lld (%s) 버림 %lld%s\n", from.c_str(), out ? "→" : "←", to.c_str(),
+                  link["endpoint"].as_string().c_str(), link_stats(link).c_str(), human(link["tx_bytes"].as_double()).c_str(),
                   human(link["rx_bytes"].as_double()).c_str(), static_cast<long long>(link["queued"].as_int()),
                   human(link["queued_bytes"].as_double()).c_str(), static_cast<long long>(link["dropped"].as_int()),
                   link["ready"].as_bool() ? "" : "  (인증 전)");
