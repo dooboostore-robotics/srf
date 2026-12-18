@@ -136,7 +136,12 @@ Writer::Writer(const std::string& path, Compression compression, std::size_t chu
   record(kHeader, header);
 }
 
-Writer::~Writer() { close(); }
+Writer::~Writer() {
+  try {
+    close();
+  } catch (...) {  // 쓰기 실패 (디스크가 찼다): 소멸자는 던지지 않는다
+  }
+}
 
 void Writer::raw(const void* data, std::size_t size) {
   if (std::fwrite(data, 1, size, file_) != size) {
