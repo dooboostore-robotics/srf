@@ -120,6 +120,7 @@ target_link_libraries(my_robot PRIVATE srf_engine::srf_engine srf::bag)
 
 - It starts before the nodes, so `map`, `tf_static` and `robot_description` published while nodes are being created are captured too.
 - The publishing thread only pushes the message pointer (`shared_ptr<const T>`) onto a queue. Copying, encoding and file writes happen on the writer thread.
+- If writing fails (disk full, etc.), only recording stops: an error is logged and the robot app keeps running. Failures while closing the file are logged, not thrown.
 - If the writer thread falls behind, it drops messages **without blocking the robot** and counts them. On close it reports in one line: `closed run1.mcap: 3060 messages, 1.3 MB, dropped 0, unsupported 360` (`unsupported` = messages that could not be captured because their type has no codec).
 
 ### Replaying inside an app — reproducing algorithms, regression tests
