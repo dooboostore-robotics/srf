@@ -24,7 +24,7 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 - **No copies.** Within a process, a publish is a single `shared_ptr<const T>` shared by all subscribers.
 - **No extra threads.** There is one shared worker pool; no thread is created per node or per subscription.
 - **Serialize only when needed.** Only topics subscribed by another process are encoded, and one frame is shared by multiple peers.
-- **Optimize only what is measured.** Every performance claim comes with a bundled benchmark ([`srf-engine/benchmarks/`](https://github.com/dooboostore-robotics/srf-engine/tree/main/benchmarks)).
+- **Measure before optimizing.** Performance claims state the machine and scenario they were measured on.
 
 ### 3. Approachable
 - **One CMake run and you're built.** The simulator, Qt viewer and web viewer are included by default, so you can drive something right away without a robot.
@@ -33,7 +33,7 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 - **Deterministic tests.** With the inline executor and simulated time, the same input always gives the same result.
 
 ### 4. Transparent
-- **Reproducible numbers.** Every performance claim has its comparison code and results in the repository, and a single command (`./benchmarks/compare.sh` in srf-engine) re-measures them.
+- **Stated conditions.** Every performance number says where and how it was measured. The benchmark programs were removed from srf-engine, so re-measuring means writing a new one.
 - **Compare only under identical conditions.** Same machine, same container, same scenario names. Items where SRF loses stay in the table.
 - **No hidden behavior.** No hidden threads, no hidden copies, no hidden config files. It runs exactly as the code reads.
 
@@ -41,7 +41,7 @@ This repo is the entry point of the SRF family: the `srf` command-line tool, the
 
 | Repo | What it is |
 |---|---|
-| **srf** (this repo) | The `srf` command (`topic` · `service` · `bag` · `discover`), the `srf::bag` record/replay library, and the family docs |
+| **srf** (this repo) | The `srf` command (`topic` · `service` · `bag` · `discover` · `graph`), the `srf::bag` record/replay library, and the family docs |
 | [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | The core library `srf_engine::srf_engine`: nodes, topics + QoS, executor, parameters, services, actions, PeerNetwork, diagnostics, hardware control, command muxes — start here to write nodes |
 | [srf-nav](https://github.com/dooboostore-robotics/srf-nav) | Navigation `srf_nav::srf_nav`: Nav2-style stack (costmaps, planners, controllers, behaviors, BT navigator), navigator, velocity smoother, collision monitor, frontier exploration, the nav2 messages; navigation and map panels for the viewers |
 | [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) | Arm `srf_manipulation::srf_manipulation`: MoveIt-style planning (move_group, kinematics, planners, execution), arm servo, URDF arm chain, the moveit messages; a manipulator panel for the Qt viewer |
@@ -116,7 +116,7 @@ You should see `100% tests passed, 0 tests failed out of 2` (`srf_bag_tests` and
 ./build/srf --help
 ```
 
-It lists the sub-commands — `bag record / play / info / export / report`, `topic list / hz / echo`, `service call`, `discover`. Point them at a running robot with `--robot HOST:PORT` (the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000` is one). To put `srf` on your `PATH`: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
+It lists the sub-commands — `bag record / play / info / export / report`, `topic list / hz / echo`, `service call`, `discover`, `graph`. Point them at a running robot with `--robot HOST:PORT` (the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000` is one). To put `srf` on your `PATH`: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
 
 ### 7. Use it in your project
 
@@ -174,6 +174,7 @@ srf topic hz scan     --robot 192.168.0.10:9000      # rate
 srf topic echo rosout --robot 192.168.0.10:9000      # live log
 srf service call prompt/submit "put the can in"      # String request/response service
 srf discover                                         # SRF apps on the same network (UDP announce)
+srf graph                                            # the Apps this one is linked to, and who publishes what
 ```
 
 Against the recycling-ws simulator:
@@ -218,14 +219,14 @@ Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record
 include/srf/bag/   srf::bag public headers — mcap.hpp, recorder.hpp, player.hpp
 src/bag/           srf::bag implementation (MCAP writer/reader, Recorder, Player)
 src/main.cpp       the srf command entry point: usage and dispatch to src/cli/
-src/cli/           the srf sub-commands — common.*, topic/, service/, bag/
+src/cli/           the srf sub-commands — common.*, graph.cpp, topic/, service/, bag/
 tests/             srf_bag_tests
 docs/              docs for this repo + the family index
 ```
 
 ## Documentation
 
-[docs/README.md](docs/README.md) — the srf command and recording, plus an index of every other repo's docs (engine guide, built-in nodes, viewers, simulator, ROS 2 bridge, performance).
+[docs/README.md](docs/README.md) — the srf command and recording, plus an index of every other repo's docs (engine guide, built-in nodes, viewers, simulator, ROS 2 bridge).
 
 ## License
 

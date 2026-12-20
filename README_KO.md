@@ -24,7 +24,7 @@ SRF는 C++20으로 작성한 로봇 프레임워크입니다. node, topic, timer
 - **복사 없음.** 한 프로세스 안에서 publish 한 번은 모든 subscriber가 공유하는 `shared_ptr<const T>` 하나입니다.
 - **불필요한 스레드 없음.** 공유 worker pool 하나만 있으며, node나 subscription마다 스레드를 만들지 않습니다.
 - **필요할 때만 직렬화.** 다른 프로세스가 subscribe한 topic만 인코딩하고, 한 프레임을 여러 peer가 공유합니다.
-- **측정한 것만 최적화.** 모든 성능 주장에는 함께 제공되는 벤치마크가 있습니다([`srf-engine/benchmarks/`](https://github.com/dooboostore-robotics/srf-engine/tree/main/benchmarks)).
+- **측정한 뒤에 최적화.** 성능 주장에는 측정한 머신과 시나리오를 함께 적습니다.
 
 ### 3. 쉬움
 - **CMake 한 번이면 빌드 끝.** 시뮬레이터, Qt 뷰어, 웹 뷰어가 기본으로 포함되어 있어 로봇 없이도 바로 무언가를 움직여 볼 수 있습니다.
@@ -33,7 +33,7 @@ SRF는 C++20으로 작성한 로봇 프레임워크입니다. node, topic, timer
 - **결정적인 테스트.** inline executor와 시뮬레이션 시간을 쓰면 같은 입력은 항상 같은 결과를 냅니다.
 
 ### 4. 투명함
-- **재현 가능한 수치.** 모든 성능 주장은 비교 코드와 결과가 저장소에 있고, 명령 하나(srf-engine의 `./benchmarks/compare.sh`)로 다시 측정할 수 있습니다.
+- **조건을 밝힌 수치.** 성능 수치마다 어디서 어떻게 측정했는지 적혀 있습니다. 벤치마크 프로그램은 srf-engine에서 제거되어, 다시 측정하려면 새로 작성해야 합니다.
 - **같은 조건에서만 비교.** 같은 머신, 같은 컨테이너, 같은 시나리오 이름. SRF가 지는 항목도 표에 그대로 남겨 둡니다.
 - **숨은 동작 없음.** 숨은 스레드도, 숨은 복사도, 숨은 설정 파일도 없습니다. 코드에 쓰인 그대로 동작합니다.
 
@@ -41,7 +41,7 @@ SRF는 C++20으로 작성한 로봇 프레임워크입니다. node, topic, timer
 
 | 저장소 | 설명 |
 |---|---|
-| **srf** (이 저장소) | `srf` 명령(`topic` · `service` · `bag` · `discover`), `srf::bag` 녹화/재생 라이브러리, 패밀리 문서 |
+| **srf** (이 저장소) | `srf` 명령(`topic` · `service` · `bag` · `discover` · `graph`), `srf::bag` 녹화/재생 라이브러리, 패밀리 문서 |
 | [srf-engine](https://github.com/dooboostore-robotics/srf-engine) | 코어 라이브러리 `srf_engine::srf_engine`: node, topic + QoS, executor, parameter, service, action, PeerNetwork, 진단, 하드웨어 제어, command mux — node를 작성하려면 여기서 시작하세요 |
 | [srf-nav](https://github.com/dooboostore-robotics/srf-nav) | 내비게이션 `srf_nav::srf_nav`: Nav2 스타일 스택(costmap, planner, controller, behavior, BT navigator), navigator, velocity smoother, collision monitor, frontier 탐색, nav2 메시지; 뷰어용 내비게이션·지도 패널 |
 | [srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation) | 로봇 팔 `srf_manipulation::srf_manipulation`: MoveIt 스타일 planning(move_group, kinematics, planner, execution), arm servo, URDF arm chain, moveit 메시지; Qt 뷰어용 manipulator 패널 |
@@ -116,7 +116,7 @@ ctest --test-dir build --output-on-failure
 ./build/srf --help
 ```
 
-하위 명령 목록이 나옵니다 — `bag record / play / info / export / report`, `topic list / hz / echo`, `service call`, `discover`. `--robot HOST:PORT`로 실행 중인 로봇을 가리키세요(`--server 9000`으로 띄운 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) 데모가 한 예입니다). `srf`를 `PATH`에 넣으려면: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
+하위 명령 목록이 나옵니다 — `bag record / play / info / export / report`, `topic list / hz / echo`, `service call`, `discover`, `graph`. `--robot HOST:PORT`로 실행 중인 로봇을 가리키세요(`--server 9000`으로 띄운 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) 데모가 한 예입니다). `srf`를 `PATH`에 넣으려면: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
 
 ### 7. 내 프로젝트에서 쓰기
 
@@ -174,6 +174,7 @@ srf topic hz scan     --robot 192.168.0.10:9000      # 주기
 srf topic echo rosout --robot 192.168.0.10:9000      # 실시간 로그
 srf service call prompt/submit "put the can in"      # String 요청/응답 service
 srf discover                                         # 같은 네트워크의 SRF 앱(UDP announce)
+srf graph                                            # 이 앱이 붙은 App과 연결, 토픽을 내는 App
 ```
 
 recycling-ws 시뮬레이터에 대고 돌린 결과:
@@ -218,14 +219,14 @@ scan                         sensor_msgs/LaserScan                   58      10.
 include/srf/bag/   srf::bag public headers — mcap.hpp, recorder.hpp, player.hpp
 src/bag/           srf::bag implementation (MCAP writer/reader, Recorder, Player)
 src/main.cpp       the srf command entry point: usage and dispatch to src/cli/
-src/cli/           the srf sub-commands — common.*, topic/, service/, bag/
+src/cli/           the srf sub-commands — common.*, graph.cpp, topic/, service/, bag/
 tests/             srf_bag_tests
 docs/              docs for this repo + the family index
 ```
 
 ## 문서
 
-[docs/README.md](docs/README.md) — srf 명령과 녹화, 그리고 다른 모든 저장소 문서의 목록(엔진 가이드, 내장 node, 뷰어, 시뮬레이터, ROS 2 브리지, 성능).
+[docs/README.md](docs/README.md) — srf 명령과 녹화, 그리고 다른 모든 저장소 문서의 목록(엔진 가이드, 내장 node, 뷰어, 시뮬레이터, ROS 2 브리지).
 
 ## 라이선스
 

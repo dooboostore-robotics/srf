@@ -51,7 +51,7 @@ tests/test_bag.cpp
 |---|---|
 | `srf bag record -a -o FILE` | Record all of the robot's topics. Topics that appear later are picked up too (checked every second) |
 | `srf bag record scan odom tf -o FILE` | Only the selected topics |
-| `--duration SEC` | Record for a fixed time |
+| `--duration 10m` | Record for a fixed time (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
 | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning |
 | `--compress` | Compress with zstd chunks (when this build has libzstd) |
@@ -121,7 +121,7 @@ target_link_libraries(my_robot PRIVATE srf_engine::srf_engine srf::bag)
 - It starts before the nodes, so `map`, `tf_static` and `robot_description` published while nodes are being created are captured too.
 - The publishing thread only pushes the message pointer (`shared_ptr<const T>`) onto a queue. Copying, encoding and file writes happen on the writer thread.
 - If writing fails (disk full, etc.), only recording stops: an error is logged and the robot app keeps running. Failures while closing the file are logged, not thrown.
-- If the writer thread falls behind, it drops messages **without blocking the robot** and counts them. On close it reports in one line: `closed run1.mcap: 3060 messages, 1.3 MB, dropped 0, unsupported 360` (`unsupported` = messages that could not be captured because their type has no codec).
+- If the writer thread falls behind, it drops messages **without blocking the robot** and counts them. On close it reports in one line: `closed run1.mcap: 3060 messages, 1.3 MB, 1 file(s), dropped 0, unsupported 360` (`unsupported` = messages that could not be captured because their type has no codec).
 
 ### Replaying inside an app — reproducing algorithms, regression tests
 
@@ -170,7 +170,7 @@ Unregistered types are not recorded; their count is reported as `unsupported` on
 
 ## Cost
 
-`intra.publish_deliver_recording` in `srf_perf`: with recording on, publish→deliver grows by about 120–150 ns per message (Mac, worst case of publishing the same message object 1 million times), and while recording about 4 million messages per second, nothing was dropped. At robot topic rates (tens to hundreds of Hz) this is negligible.
+measured with `intra.publish_deliver_recording` in srf-engine's `srf_perf` (that benchmark has since been removed from srf-engine; the figures are kept as recorded): with recording on, publish→deliver grows by about 120–150 ns per message (Mac, worst case of publishing the same message object 1 million times), and while recording about 4 million messages per second, nothing was dropped. At robot topic rates (tens to hundreds of Hz) this is negligible.
 
 ## Caveats · Not yet supported
 
@@ -183,7 +183,6 @@ Unregistered types are not recorded; their count is reported as `unsupported` on
 - [The full srf command](srf-cli.md)
 - [Peer networking](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) — how remote recording attaches
 - [Engine concepts](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md) — QoS (latched, KEEP_ALL), Extension
-- [Performance](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/benchmarks.md) — `intra.publish_deliver_recording`
 
 ## Source location
 

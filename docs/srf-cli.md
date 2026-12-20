@@ -50,6 +50,7 @@ srf topic hz TOPIC                   Receive rate (every second)
 srf topic echo TOPIC                 Print messages (rosout in log format)
 srf service call NAME [TEXT]         Call a String request/response service
 srf discover [--seconds N]           Find SRF apps on the same network
+srf graph [--services]               Apps, links, topic publishers, service owners
 srf bag record [-a | TOPIC...] -o FILE   Record    ┐
 srf bag play FILE...                     Replay    │  Details: bag.md
 srf bag info FILE...                     Summary   │
@@ -143,7 +144,7 @@ Collects SRF apps sending UDP announcements (beacons) on the same network for `N
 ```text
 $ srf discover
 name                         address                protocol  auth
-srf_simulator                192.168.0.23:9310             4  -
+srf_simulator                192.168.0.23:9310             7  -
 
 붙기: srf topic list --robot <address>   (하나뿐이면 --robot auto)
 ```
@@ -151,6 +152,18 @@ srf_simulator                192.168.0.23:9310             4  -
 (The last line reads "Attach: srf topic list --robot <address>   (if there is only one, --robot auto)".)
 
 If `auth` is `token`, you need `--token`. Exits with code 1 if nothing is found.
+
+### `srf graph [--services]`
+
+Shows the network around the robot as this App sees it. Attach to any App and the rest appears through relays. It prints:
+
+- the Apps: `name#id`, the listening port, whether a token is needed, and the servers each one connects to
+- a tree: the App that listens is the parent and the Apps connected to it are its children, with the round-trip time (rtt) and rates of each link (↑ sent by the child, ↓ received by the child)
+- the links with bytes, queue size and dropped frames
+- which App publishes each topic
+- service owners. By default only services with two or more owners are listed, because the parameter services alone number in the hundreds. `--services` lists all of them
+
+Each App answers for itself through its `srf/apps/<id>` service. An App that does not answer (an older srf-engine) is shown as `(응답 없음)` ("no response"). If the robot's srf-engine has no `srf/apps` services at all, the command exits with code 1.
 
 ### `srf bag …`
 
@@ -171,7 +184,7 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 - Internally, `srf` creates one `srf_engine::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
 - It waits 5 seconds for the connection. If it cannot attach, it prints `로봇 HOST:PORT에 연결하지 못했다` ("could not connect to robot HOST:PORT") and exits with code 1.
 - `hz` / `echo` look up the type in the remote topic list (retrying up to 10 times) and subscribe with that type's topic codec. Types without a codec cannot be received — to register your own type, see [bag.md › Recording your own message types](bag.md#recording-your-own-message-types).
-- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `-h`, `--help`; every other `--option` takes a value after it.
+- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `-h`, `--help`; every other `--option` takes a value after it.
 
 | Exit code | Meaning |
 |---|---|
@@ -206,5 +219,6 @@ One subcommand = one file. To add a new command:
 - [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
 - [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--token`/`--timeout`, connection, remote topics
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `hz.cpp`, `echo.cpp`, `discover.cpp`
+- [`src/cli/graph.cpp`](../src/cli/graph.cpp) — `srf graph`
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)
 - [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`; the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)
