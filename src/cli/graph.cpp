@@ -105,7 +105,7 @@ int graph_command(const srf_engine::Args& args) {
         has_parent.insert(id);
         via[id + "|" + other] = link_stats(link);
       } else if (link["dir"].as_string() == "in" && !label.count(other)) {
-        children[id].push_back("?" + link["app"].as_string());  // 붙었지만 srf/apps 에 답하지 않는 App (옛 버전)
+        children[id].push_back("?" + link["app"].as_string());  // 붙었지만 srf/apps 에 답하지 않은 App (닿지 않거나 늦었다)
         via["?" + link["app"].as_string() + "|" + id] = link_stats(link) + " (부모에서 본 것)";
       }
     }
