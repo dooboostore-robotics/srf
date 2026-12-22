@@ -35,7 +35,7 @@ int bag_record(const srf_engine::Args& args) {
     if (Clock::now() - last_refresh > std::chrono::seconds(1)) {
       last_refresh = Clock::now();
       for (const auto& [topic, type] : remote_topics(app.context())) {
-        if (subscriptions.count(topic) != 0 || (!all && wanted.count(topic) == 0)) {
+        if (subscriptions.count(topic) != 0 || (all ? !srf::bag::recorded_by_default(topic) : wanted.count(topic) == 0)) {
           continue;
         }
         const auto* codec = srf_engine::net::find_topic_type(type);

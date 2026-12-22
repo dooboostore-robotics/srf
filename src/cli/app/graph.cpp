@@ -1,33 +1,10 @@
-#include "common.hpp"
+#include "collect.hpp"
 
 #include <functional>
-
-#include "srf_engine/msgs.hpp"
-#include "srf_engine/util/json.hpp"
 
 namespace srf::cli {
 
 namespace {
-
-std::string human(double bytes) {
-  const char* units[] = {"B", "K", "M", "G", "T"};
-  int unit = 0;
-  while (bytes >= 1024.0 && unit < 4) bytes /= 1024.0, ++unit;
-  char text[32];
-  std::snprintf(text, sizeof(text), unit == 0 ? "%.0f%s" : "%.1f%s", bytes, units[unit]);
-  return text;
-}
-
-// 왕복 지연 · 속도 (붙인 쪽에서 본 것: ↑ 보냄 ↓ 받음)
-std::string link_stats(const srf_engine::Json& link) {
-  const double rtt = link["rtt_ms"].as_double(-1.0);
-  char text[96];
-  char rtt_text[24] = "-";
-  if (rtt >= 0.0) std::snprintf(rtt_text, sizeof(rtt_text), rtt < 10.0 ? "%.1fms" : "%.0fms", rtt);
-  std::snprintf(text, sizeof(text), "rtt %s  ↑%s/s ↓%s/s", rtt_text,
-                human(link["tx_rate"].as_double()).c_str(), human(link["rx_rate"].as_double()).c_str());
-  return text;
-}
 
 std::string join(const std::vector<std::string>& items) {
   std::string out;
@@ -37,51 +14,28 @@ std::string join(const std::vector<std::string>& items) {
 
 }  // namespace
 
-// srf graph — 붙은 App 들 · 연결 · 토픽별 발행 App · 서비스별 주인. 아무 App 하나에 붙으면 (중계로) 전체가 보인다.
-//   App 마다 내장 서비스 srf/apps/<id> 가 자기 몫을 JSON 으로 준다 (srf-engine PeerNetwork).
-int graph_command(const srf_engine::Args& args) {
-  const std::string robot = robot_address(args);
-  srf_engine::App app(nullptr, peer_options(args, "srf_graph"));
-  if (!wait_connected(app.context(), robot)) {
-    return 1;
-  }
-  auto* network = app.context().peer_network();
-  // 서비스 광고가 중계로 다 퍼질 때까지: 목록이 0.5 초 그대로면 (최대 3 초)
-  std::vector<std::string> names;
-  const auto deadline = Clock::now() + std::chrono::seconds(3);
-  auto stable_since = Clock::now();
-  while (Clock::now() < deadline && !g_stop.load()) {
-    std::vector<std::string> found;
-    for (const auto& name : network->remote_services())
-      if (name.rfind("srf/apps/", 0) == 0) found.push_back(name);
-    if (found != names) {
-      names = std::move(found);
-      stable_since = Clock::now();
-    } else if (!names.empty() && Clock::now() - stable_since > std::chrono::milliseconds(500)) {
-      break;
-    }
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-  }
-  if (names.empty()) {
-    std::fprintf(stderr, "srf: srf/apps/* 서비스가 없다 (로봇 쪽 srf-engine 이 srf graph 를 지원하지 않는 버전)\n");
-    return 1;
-  }
+// srf app graph — App 들 · 연결 · 토픽별 발행 App · 서비스별 주인. App 마다 내장 서비스 srf/apps/<id> 가 자기 몫을 JSON 으로 준다 (srf-engine PeerNetwork).
+int app_graph(const srf_engine::Args& args) {
+  auto found = collect_apps(args, "srf_app");
   std::vector<srf_engine::Json> apps;
-  for (const auto& name : names) {
-    try {
-      const auto reply = app.context().services().call<srf_engine::msgs::Empty, srf_engine::msgs::String>(name, {});
-      if (auto json = srf_engine::Json::parse(reply.data)) apps.push_back(std::move(*json));
-    } catch (const std::exception& error) {
-      std::fprintf(stderr, "srf: %s: %s\n", name.c_str(), error.what());
+  std::map<std::string, std::string> label;  // id (16 진 16 자리) → "이름#id"
+  for (auto& app : found.apps) {
+    if (!app.problem.empty()) {
+      std::fprintf(stderr, "srf: %s %s: %s\n", app.tag().c_str(), app.address.c_str(), app.problem.c_str());
+      continue;
     }
+    label[app.info["id"].as_string()] = app.tag();
+    apps.push_back(std::move(app.info));
+  }
+  if (apps.empty()) {
+    std::fprintf(stderr, "srf: 붙은 App 이 없다 (srf app list 로 확인)\n");
+    return 1;
   }
   char self[17];
-  std::snprintf(self, sizeof(self), "%016llx", static_cast<unsigned long long>(app.context().id()));
-  std::map<std::string, std::string> label;  // id → 이름 (짧은 id 를 붙여 같은 이름 여럿을 구분)
-  for (const auto& entry : apps) label[entry["id"].as_string()] = entry["app"].as_string() + "#" + entry["id"].as_string().substr(0, 6);
+  std::snprintf(self, sizeof(self), "%016llx", static_cast<unsigned long long>(found.app->context().id()));
 
   std::printf("App %zu개\n", apps.size());
-  std::printf("  %-40s %-7s %-6s %s\n", "app#id", "listen", "token", "servers");
+  std::printf("  %-40s %-7s %-6s %s\n", "app", "listen", "token", "servers");
   for (const auto& entry : apps) {
     std::vector<std::string> servers;
     for (const auto& server : entry["servers"].as_array()) servers.push_back(server.as_string());
@@ -139,14 +93,14 @@ int graph_command(const srf_engine::Args& args) {
     const std::string from = label[entry["id"].as_string()];
     for (const auto& link : entry["links"].as_array()) {
       const std::string other = link["id"].as_string();
-      if (other == self) continue;  // 이 srf graph 자신
+      if (other == self) continue;  // 이 명령 자신
       const bool out = link["dir"].as_string() == "out";
       if (!out && label.count(other)) continue;  // 받은 쪽 몫 — 붙인 쪽이 이미 보였다
       const std::string to = label.count(other) ? label[other] : link["app"].as_string() + " (응답 없음)";
       std::printf("  %s %s %s  %s  %s  누적 보냄 %s 받음 %s  큐 %lld (%s) 버림 %lld%s\n", from.c_str(), out ? "→" : "←", to.c_str(),
-                  link["endpoint"].as_string().c_str(), link_stats(link).c_str(), human(link["tx_bytes"].as_double()).c_str(),
-                  human(link["rx_bytes"].as_double()).c_str(), static_cast<long long>(link["queued"].as_int()),
-                  human(link["queued_bytes"].as_double()).c_str(), static_cast<long long>(link["dropped"].as_int()),
+                  link["endpoint"].as_string().c_str(), link_stats(link).c_str(), short_bytes(link["tx_bytes"].as_double()).c_str(),
+                  short_bytes(link["rx_bytes"].as_double()).c_str(), static_cast<long long>(link["queued"].as_int()),
+                  short_bytes(link["queued_bytes"].as_double()).c_str(), static_cast<long long>(link["dropped"].as_int()),
                   link["ready"].as_bool() ? "" : "  (인증 전)");
     }
   }

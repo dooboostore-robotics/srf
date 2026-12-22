@@ -1,6 +1,6 @@
 # srf — Command-Line Tool
 
-> **Summary**: A single executable (`srf`) to watch a robot's topics (`topic`), call services (`service`), record and replay (`bag`), and find robots on the same network (`discover`). Modeled after `ros2 topic` / `ros2 bag`.
+> **Summary**: A single executable (`srf`) to watch a robot's topics (`topic`), call services (`service`), record and replay (`bag`), and see which Apps are on the network (`app`). Modeled after `ros2 topic` / `ros2 bag`.
 
 ## When to use
 
@@ -19,7 +19,7 @@ sequenceDiagram
   participant S as srf (peer "srf_topic")
   participant R as Robot SRF app
   U->>S: srf topic hz scan --robot 192.168.0.10:9000
-  S->>R: TCP connect (+ auth if --token is given)
+  S->>R: TCP connect (+ auth if --token-file is given)
   S->>R: Request remote topic list
   R-->>S: scan → sensor_msgs/LaserScan …
   S->>R: Subscribe to scan
@@ -46,11 +46,15 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf
 
 ```text
 srf topic list                       Robot's topics and types
+srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, App, QoS, received, dropped)
 srf topic hz TOPIC                   Receive rate (every second)
-srf topic echo TOPIC                 Print messages (rosout in log format)
+srf topic echo TOPIC [--once] [--field a.b] [--full-length]   Print message contents (rosout in log format)
+srf topic relay INPUT OUTPUT         Publish a topic again under another name
 srf service call NAME [TEXT]         Call a String request/response service
-srf discover [--seconds N]           Find SRF apps on the same network
-srf graph [--services]               Apps, links, topic publishers, service owners
+srf app list [--seconds N]           Apps on the network and behind them
+srf app info APP                     One App: nodes, topics with QoS, services, actions, links, clocks, relay
+srf app graph [--services]           Tree, links, topic publishers, service owners
+srf app run router [...]             Run an App that only joins other Apps
 srf bag record [-a | TOPIC...] -o FILE   Record    ┐
 srf bag play FILE...                     Replay    │  Details: bag.md
 srf bag info FILE...                     Summary   │
@@ -64,12 +68,12 @@ srf -h | --help                      Usage
 | Option | Default | Meaning |
 |---|---|---|
 | `--robot HOST:PORT` | Env var `SRF_ROBOT`, else `127.0.0.1:9000` | Robot to attach to. With **`auto`**, it spends 2 seconds looking for SRF apps sending announcements (UDP) on the same network and attaches if there is **exactly one** (if there are several, it lists them and exits) |
-| `--token TOKEN` | Env var `SRF_TOKEN` | When the robot requires token authentication |
+| `--token-file FILE` | — | File with the token of the robot to attach to ([how to make one](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#tokens-one-per-listening-app-in-a-file)). There is no `--token` and no environment variable: other users could read them |
+| `--app-token-file APP=FILE,...` | — | Token files of Apps reached through another App (`--robot` is the App in the middle): `--app-token-file pak=secrets/pak.token` |
 | `--timeout SEC` | 5 | How long to wait for a service (RPC) response. Raise it for slow services such as an LLM |
 
 ```bash
 export SRF_ROBOT=192.168.0.10:9000      # no need to pass --robot every time
-export SRF_TOKEN=...                    # pass the token via env var so it stays out of shell history
 srf topic list
 ```
 
@@ -99,6 +103,69 @@ tf_static                        tf2_msgs/TFMessage
 
 (Actual output captured against the simulator demo `srf_simulator --server 9310`, truncated)
 
+### `srf param list [NODE]` · `get NODE NAME` · `set NODE NAME VALUE`
+
+Parameters of a node, with the words of `ros2 param`. Every topic a node publishes has one here that switches it off and on (`enable_<topic>`, `publish_tf`).
+
+```text
+$ srf param get lds03 enable_scan
+Boolean value is: True
+$ srf param set lds03 enable_scan false
+Set parameter successful
+$ srf param set lds03 port /dev/ttyUSB1
+Setting parameter failed: port 는 읽기 전용이다
+```
+
+- `list` without a node lists the nodes of every App it can reach.
+- The value is read as YAML (`true`, `0.5`, `[1, 2]`) and must fit the type the parameter has now. A string parameter takes the text as it is.
+- `--app APP` picks the App when several have a node of that name.
+- Text whose parameter name contains `token`, `key`, `password` or `secret` is shown as `<hidden>`.
+
+### `srf topic info [-v] TOPIC`
+
+The type and how many publishers and subscriptions the topic has, over all Apps the robot is linked to. With `-v` (`--verbose`) each one is listed with the item names and order of `ros2 topic info -v`.
+
+```text
+$ srf topic info -v cmd_vel_teleop
+Type: geometry_msgs/Twist
+
+Publisher count: 1
+
+Node name: teleop
+App: viz#34de1f
+Topic type: geometry_msgs/Twist
+Endpoint type: PUBLISHER
+QoS profile:
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+  Lifespan: 0.3 s
+  Deadline: Infinite
+
+Subscription count: 1
+
+Node name: twist_mux
+App: pak#a270e4
+Topic type: geometry_msgs/Twist
+Endpoint type: SUBSCRIPTION
+QoS profile:
+  History (Depth): KEEP_LAST (1)
+  Durability: VOLATILE
+  Lifespan: Infinite
+  Deadline: Infinite
+Statistics:
+  Received: 240
+  Dropped (queue full): 0
+  Dropped (lifespan): 12
+  Age: 4.1 ms
+  Deadline missed: 0
+  Incompatible deadline: 0
+```
+
+- `App` and `Statistics` are additions of srf. The statistics are counted by the subscribing App. Items srf does not have are left out: namespace, type hash, GID, Reliability, Liveliness.
+- `Node name: ?` means the App publishes or subscribes without a node (`context.topics()`), and `Age: ?` that nothing arrived yet or the clock offset of the sender is unknown.
+- A publisher's QoS is that of its last message. An App that does not answer is named on stderr; its endpoints are missing from the list.
+- Exit code 1 when no App publishes or subscribes to the topic.
+
 ### `srf topic hz TOPIC`
 
 Every second, prints the rate, min/max interval and count for the messages received in that second. With fewer than 2 messages it prints `no messages`.
@@ -116,14 +183,38 @@ scan: 9.60 Hz  (min 97.4 ms, max 134.8 ms, n=10)
 |---|---|
 | `rcl_interfaces/Log` (`rosout`) | `[time] [level] [node]: message  (file:line)` |
 | `std_msgs/String` | The string as is |
-| Anything else | `#seq type (bytes)` — view the content in the topic tab of the [TUI viewer](https://github.com/dooboostore-robotics/srf-viz/blob/main/docs/tui.md) or with `srf bag export` |
+| Any other type | YAML with the message's fields. Image and point cloud bytes show only their size (`data: "<921600 bytes>"`) |
+| Your own type registered without `to_json` | `#seq type (bytes)` |
+
+As with `ros2 topic echo`, `---` ends each message (not on `rosout`), and an array longer than 128 shows its first 128 items, then its length: `"... (360 total)"`.
+
+| Option | Meaning |
+|---|---|
+| `--once` | Print one message and exit |
+| `--field a.b` | Print only that field. A field that does not exist ends the command with exit code 1 |
+| `--full-length` | Print arrays in full (image and point cloud bytes stay a size) |
 
 ```bash
 srf topic echo rosout        # robot log live (subscribed with KEEP_ALL so nothing is dropped)
 srf topic echo slam_status   # String topic
+srf topic echo imu --once    # one message
+srf topic echo odom --field pose.pose.position
 ```
 
 Stop with Ctrl+C.
+
+### `srf topic relay INPUT OUTPUT`
+
+Receives a running topic and publishes it again under another name, like `topic_tools relay`. The type and the QoS (depth, latched) are those of each received message. Stop with Ctrl+C; it then prints how many messages it relayed.
+
+```bash
+srf topic relay scan scan_front --robot 127.0.0.1:9000
+```
+
+- For large topics use remapping (`Context::Options::remappings`, [engine docs](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#remapping-names)), which costs nothing. A relay sends every message to this process and back; use it to bridge a topic that is already running for a while.
+- Run it on the robot's PC: the topic travels to it and back.
+- `INPUT` must already be published (exit code 1 otherwise), and must differ from `OUTPUT` (exit code 2), or it would relay its own output forever. A relay that would close a loop with relays already running (`a b` and `b a`, or longer) does not start (exit code 1); if two start at the same moment, one of them stops. Only `srf topic relay` is watched, not nodes that republish.
+- It relays all the time, also when nobody subscribes to `OUTPUT` (no `lazy` option).
 
 ### `srf service call NAME [TEXT]`
 
@@ -137,25 +228,34 @@ srf service call scheduler/list '{}'                        # service that excha
 - If the service does not exist, it prints `srf: NAME 호출 실패: no peer serves 'NAME'` ("call failed") and exits with code 1.
 - Services of other types (e.g. `SetBool`) cannot be called with this command.
 
-### `srf discover [--seconds N]`
+### Choosing an App: `APP`
 
-Collects SRF apps sending UDP announcements (beacons) on the same network for `N` seconds (default 2).
+`pak` = every App of that name, `pak#e2a643` = the one whose id starts with those digits, `#e2a643` = by id alone (6 digits or more). The id changes every time the App starts. A shell reads a `#` at the start of a word as a comment, so quote it: `srf app info '#e2a643'`.
+
+### Which Apps the `app` commands see
+
+With `--robot HOST:PORT` (or `SRF_ROBOT`), `app list`, `app info` and `app graph` attach to that App and see everything behind it. Without it they listen `--seconds N` (default 2) for announcements (UDP beacons), attach to every App they can, and see those and everything behind them. While attached they pass nothing on between the Apps.
+
+### `srf app list [--seconds N]`
 
 ```text
-$ srf discover
-name                         address                protocol  auth
-srf_simulator                192.168.0.23:9310             7  -
-
-붙기: srf topic list --robot <address>   (하나뿐이면 --robot auto)
+$ srf app list
+app                          address                protocol token  reach
+far#f79b3d                   -                      v12      -      거쳐: router#99138b
+locked#616dcc                127.0.0.1:7004         v12      yes    ✗ 토큰이 필요하다 (--token-file)
+pak#35b9a1                   127.0.0.1:7001         v12      -      직접
+router#99138b                127.0.0.1:7003         v12      -      직접
 ```
 
-(The last line reads "Attach: srf topic list --robot <address>   (if there is only one, --robot auto)".)
+`reach` is `직접` ("directly attached"), `거쳐: X` ("through X") or `✗` with the reason an App could not be attached (token, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. The token is tried only on Apps that ask for one. Exits with code 1 if no App could be attached.
 
-If `auth` is `token`, you need `--token`. Exits with code 1 if nothing is found.
+### `srf app info APP`
 
-### `srf graph [--services]`
+Shows every App that matches, in the order of `ros2 node info` (Subscribers, Publishers, Service Servers, Action Servers) with the QoS and node of each topic, then what srf adds: links (round trip, rates, dropped), clock offsets, `relay` and `relay_filter`. Service and action clients are not listed, because Apps do not announce them.
 
-Shows the network around the robot as this App sees it. Attach to any App and the rest appears through relays. It prints:
+### `srf app graph [--services]`
+
+It prints:
 
 - the Apps: `name#id`, the listening port, whether a token is needed, and the servers each one connects to
 - a tree: the App that listens is the parent and the Apps connected to it are its children, with the round-trip time (rtt) and rates of each link (↑ sent by the child, ↓ received by the child)
@@ -163,7 +263,24 @@ Shows the network around the robot as this App sees it. Attach to any App and th
 - which App publishes each topic
 - service owners. By default only services with two or more owners are listed, because the parameter services alone number in the hundreds. `--services` lists all of them
 
-Each App answers for itself through its `srf/apps/<id>` service. An App that does not answer (an older srf-engine) is shown as `(응답 없음)` ("no response"). If the robot's srf-engine has no `srf/apps` services at all, the command exits with code 1.
+An App that is connected but does not answer is shown as `(응답 없음)` ("no response").
+
+### `srf app run router [--name N] [--port P] [--host H] [--token-file FILE] [--relay-filter APP,...]`
+
+Runs an App with no nodes and no screen that joins the Apps connecting to it. Robots and viewers connect to it (`servers`, `SRF_VIZ_SERVER`, `--robot`) instead of to each other. `srf app run` alone lists what can be run.
+
+```bash
+srf app run router --port 9000 --relay-filter viz    # viewers reach every robot, robots do not reach each other
+```
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--name` | `router` | the App name others see |
+| `--port`, `--host` | `9000`, `0.0.0.0` | where it listens |
+| `--token-file` | none | file with the router's token, which the Apps must know |
+| `--relay-filter` | none | pass on only when the sender or the receiver is in this list: Apps, or regular expressions that match the whole name (`'viz,/robot.*/'`, quoted; commas inside `/…/` do not split). **Without it everything passes, and one robot's `cmd_vel` drives the others** — it prints a warning |
+
+It logs each App that attaches and detaches. Message types it does not know pass too. The rules are the engine's: [relay and relay_filter](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay-relay_filter). Added round trip on one PC: 16 B 0.08 → 0.09 ms median and 0.25 → 0.5 ms at 95 %, 100 kB 0.9 → 1.9 ms median and 1.3 → 2.6 ms at 95 %.
 
 ### `srf bag …`
 
@@ -172,7 +289,7 @@ Record, replay, summary, export and report are documented with their options in 
 | Command | Options |
 |---|---|
 | `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`--output` instead of `-o`) |
-| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` |
+| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--remap old:=new,...` |
 | `bag info FILE...` | — |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
 | `bag report FILE...` | `-o report.html` (default `report.html`) |
@@ -184,11 +301,11 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 - Internally, `srf` creates one `srf_engine::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
 - It waits 5 seconds for the connection. If it cannot attach, it prints `로봇 HOST:PORT에 연결하지 못했다` ("could not connect to robot HOST:PORT") and exits with code 1.
 - `hz` / `echo` look up the type in the remote topic list (retrying up to 10 times) and subscribe with that type's topic codec. Types without a codec cannot be received — to register your own type, see [bag.md › Recording your own message types](bag.md#recording-your-own-message-types).
-- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `-h`, `--help`; every other `--option` takes a value after it.
+- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `--once`, `--full-length`, `-v`, `-h`, `--help`; every other `--option` takes a value after it.
 
 | Exit code | Meaning |
 |---|---|
-| 0 | Success (including `hz`, `echo` and `record` stopped with Ctrl+C) |
+| 0 | Success (including `hz`, `echo`, `relay` and `record` stopped with Ctrl+C) |
 | 1 | Connection failure, topic or service not found, exception |
 | 2 | Usage error (missing arguments, unknown command) |
 
@@ -203,7 +320,6 @@ One subcommand = one file. To add a new command:
 ## Caveats · Limits
 
 - There is no `topic pub` command (publish from the terminal) yet. For control, use Teleop in the [web viewer](https://github.com/dooboostore-robotics/srf-viz/blob/main/docs/web.md) or the drive tab in the [TUI](https://github.com/dooboostore-robotics/srf-viz/blob/main/docs/tui.md).
-- `topic echo` does not decode content for types other than `rosout` and String.
 - `service call` only supports String ↔ String services.
 - Internal action event topics (`…/_action/event`) appear in the list but cannot be sent remotely.
 
@@ -217,8 +333,8 @@ One subcommand = one file. To add a new command:
 ## Source location
 
 - [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--token`/`--timeout`, connection, remote topics
-- [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `hz.cpp`, `echo.cpp`, `discover.cpp`
-- [`src/cli/graph.cpp`](../src/cli/graph.cpp) — `srf graph`
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--token-file`/`--timeout`, connection, remote topics
+- [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
+- [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`; `collect.cpp` finds the Apps
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)
 - [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`; the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)

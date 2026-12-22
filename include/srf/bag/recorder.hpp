@@ -23,9 +23,12 @@ namespace srf::bag {
 
 class Writer;
 
+// 이름을 직접 주지 않으면 (전부 녹화) 담지 않는 토픽: 로봇 터미널의 입출력 (system/terminal/…) — 친 비밀번호 · 화면의 토큰이 파일에 남는다
+[[nodiscard]] bool recorded_by_default(const std::string& topic);
+
 struct RecorderOptions {
   std::string path;                 // 예: "/data/run1.mcap"
-  std::vector<std::string> topics;  // 비우면 전부
+  std::vector<std::string> topics;  // 비우면 전부 (recorded_by_default 가 아닌 것은 빼고)
   std::size_t max_queue = 100000;   // 기록 스레드가 밀릴 때 쌓아 둘 메시지 수. 넘치면 버리고 센다
   bool compress = false;            // zstd 청크로 압축 (이 빌드에 zstd가 있어야 한다)
   // 파일 나누기: 둘 중 하나라도 넘으면 다음 파일로 (0 = 나누지 않음). 나누면 이름은 run1_0.mcap, run1_1.mcap ...

@@ -82,7 +82,10 @@ SRF_TEST(bag_record_then_play_in_process) {
       srf_engine::msgs::LaserScan scan;
       scan.header = {1.0 + i, "base_scan"};
       scan.ranges = {static_cast<float>(i)};
-      app.context().topics().publish("scan", scan, srf_engine::QOS_SENSOR_DATA);
+      srf_engine::QoS qos = srf_engine::QOS_SENSOR_DATA;
+      qos.lifespan = 60.0;
+      qos.deadline = 0.5;
+      app.context().topics().publish("scan", scan, qos);
     }
     app.shutdown();
     CHECK_EQ(11u, recorder_ptr->stats().recorded);  // map + scan 10
@@ -101,8 +104,10 @@ SRF_TEST(bag_record_then_play_in_process) {
       [&](srf_engine::Context& context) {
         std::vector<std::unique_ptr<srf_engine::Node>> nodes;
         auto node = std::make_unique<srf_engine::Node>(context, "listener");
+        srf_engine::QoS wanted = srf_engine::QOS_KEEP_ALL;
+        wanted.deadline = 0.5;  // 녹화한 deadline 이 재생에도 실려야 이어진다
         node->subscribe<srf_engine::msgs::LaserScan>(
-            "scan", [&](const srf_engine::msgs::LaserScan& scan) { ranges.push_back(scan.ranges.at(0)); }, srf_engine::QOS_KEEP_ALL);
+            "scan", [&](const srf_engine::msgs::LaserScan& scan) { ranges.push_back(scan.ranges.at(0)); }, wanted);
         nodes.push_back(std::move(node));
         return nodes;
       },
@@ -247,4 +252,29 @@ SRF_TEST(bag_split_files_repeat_latched_and_compress) {
   for (const auto& file : files) {
     std::filesystem::remove(file);
   }
+}
+
+SRF_TEST(bag_leaves_terminal_topics_out_unless_named) {  // 터미널에 친 비밀번호가 "전부 녹화" 에 남지 않는다
+  const std::string path = temp_path("terminal.mcap");
+  const auto recorded = [&](std::vector<std::string> topics) {
+    srf::bag::RecorderOptions options;
+    options.path = path;
+    options.topics = std::move(topics);
+    options.quiet = true;
+    {
+      srf_engine::App app(nullptr, {}, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(options)));
+      app.context().topics().publish("system/terminal/in", srf_engine::msgs::String{"s3cret-typed"});
+      app.context().topics().publish("system/terminal/out", srf_engine::msgs::String{"s3cret-shown"});
+      app.context().topics().publish("system/state", srf_engine::msgs::String{"ok"});
+    }
+    std::ifstream in(path, std::ios::binary);
+    std::string bytes{std::istreambuf_iterator<char>(in), {}};
+    std::filesystem::remove(path);
+    return bytes;
+  };
+  const std::string all = recorded({});
+  CHECK(all.find("system/state") != std::string::npos);
+  CHECK(all.find("s3cret") == std::string::npos);
+  CHECK(all.find("system/terminal") == std::string::npos);
+  CHECK(recorded({"system/terminal/out"}).find("s3cret-shown") != std::string::npos);
 }

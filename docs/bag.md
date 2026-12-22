@@ -49,11 +49,12 @@ tests/test_bag.cpp
 
 | Command | What it does |
 |---|---|
-| `srf bag record -a -o FILE` | Record all of the robot's topics. Topics that appear later are picked up too (checked every second) |
+| `srf bag record -a -o FILE` | Record all of the robot's topics except the robot terminal (`system/terminal/*`: typed passwords would end up in the file; name them to record them). Topics that appear later are picked up too (checked every second) |
 | `srf bag record scan odom tf -o FILE` | Only the selected topics |
 | `--duration 10m` | Record for a fixed time (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
 | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning |
+| `--remap old:=new,old2:=new2` | Publish recorded topics under other names (`--topics` still takes the names in the file) |
 | `--compress` | Compress with zstd chunks (when this build has libzstd) |
 | `--max-size 500M`, `--max-duration 10m` | Split files: `run1_0.mcap`, `run1_1.mcap` … The most recent latched messages (`map`, `tf_static`) are rewritten at the start of each new file, so any single file can be replayed on its own |
 | `srf bag play run1_*.mcap` | Replay split files back to back on a single timeline |
@@ -63,7 +64,7 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format foxglove -o fg.mcap` | MCAP with JSON messages — for plotting in Foxglove |
 | `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
-Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--token TOKEN` (default: `SRF_TOKEN`). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
+Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--token-file FILE` (the robot's token). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
 ## Using it with ROS 2 — `srf_bag_to_ros2`
 
@@ -109,7 +110,7 @@ srf topic echo rosout     # live log (including file:line)
 
 srf::bag::RecorderOptions bag;
 bag.path = "/data/run1.mcap";
-bag.topics = {"scan", "odom", "tf", "rosout"};   // empty = all
+bag.topics = {"scan", "odom", "tf", "rosout"};   // empty = all but system/terminal/*
 
 srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(bag)));
 ```
@@ -146,7 +147,7 @@ Node code stays the same; it receives recorded data instead of live sensors. Wit
 
 - MCAP. Records: Header, Schema, Channel, Message, Chunk (zstd, with `--compress`), DataEnd, Statistics (summary), Footer.
 - Message bodies are SRF binary (`topic_codec`, the same bytes sent over the network) with `message_encoding = "srf"`; the schema name is the SRF type name (`sensor_msgs/LaserScan`, etc.).
-- Channel metadata stores `srf.kind`, `srf.qos.depth` and `srf.qos.durability`, so replay publishes with the original QoS.
+- Channel metadata stores `srf.kind`, `srf.qos.depth`, `srf.qos.durability` and, when set, `srf.qos.lifespan` and `srf.qos.deadline`, so replay publishes with the original QoS.
 - Verified that the official MCAP reader (Python `mcap`) reads the summary, channels and messages of uncompressed files, zstd-compressed files and Foxglove export files. A file whose recording was cut off (no summary) is still read up to where it ends.
 
 ## Recording your own message types

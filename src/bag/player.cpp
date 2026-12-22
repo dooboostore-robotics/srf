@@ -26,6 +26,8 @@ srf_engine::QoS qos_from(const Metadata& metadata) {
   if (const auto durability = metadata.find("srf.qos.durability"); durability != metadata.end()) {
     qos.durability = durability->second == "transient_local" ? srf_engine::Durability::TransientLocal : srf_engine::Durability::Volatile;
   }
+  if (const auto lifespan = metadata.find("srf.qos.lifespan"); lifespan != metadata.end()) qos.lifespan = std::stod(lifespan->second);
+  if (const auto deadline = metadata.find("srf.qos.deadline"); deadline != metadata.end()) qos.deadline = std::stod(deadline->second);
   return qos;
 }
 

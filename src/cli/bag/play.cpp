@@ -5,7 +5,7 @@ namespace srf::cli {
 
 int bag_play(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf bag play FILE... [--robot HOST:PORT] [--rate R] [--loop] [--topics a,b]\n");
+    std::fprintf(stderr, "usage: srf bag play FILE... [--robot HOST:PORT] [--rate R] [--loop] [--topics a,b] [--remap old:=new,...]\n");
     return 2;
   }
   const std::string robot = robot_address(args);
@@ -14,7 +14,15 @@ int bag_play(const srf_engine::Args& args) {
   options.rate = std::stod(args.get("--rate", "1"));
   options.loop = args.flag("--loop");
   options.start_offset = std::stod(args.get("--start-offset", "0"));
-  options.topics = split_commas(args.get("--topics"));
+  options.topics = split_commas(args.get("--topics"));  // --remap 을 줘도 파일의 이름으로 고른다
+  for (const auto& rule : split_commas(args.get("--remap"))) {
+    const auto at = rule.find(":=");
+    if (at == std::string::npos || at == 0 || at + 2 == rule.size()) {
+      std::fprintf(stderr, "srf: --remap 은 old:=new 꼴이어야 한다: '%s'\n", rule.c_str());
+      return 2;
+    }
+    options.remap.emplace(rule.substr(0, at), rule.substr(at + 2));
+  }
   std::atomic<bool> connected{false};
   options.start_when = [&] { return connected.load(); };
   auto player = std::make_unique<srf::bag::Player>(options);

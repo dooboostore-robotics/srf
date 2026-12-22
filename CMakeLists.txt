@@ -62,13 +62,14 @@ else()
 endif()
 
 if(SRF_BUILD_TESTS)
-  add_executable(srf_bag_tests tests/test_bag.cpp ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
+  add_executable(srf_bag_tests tests/test_bag.cpp tests/test_echo.cpp tests/test_param.cpp src/cli/common.cpp src/cli/param/param.cpp src/cli/topic/echo.cpp
+    ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_bag_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_bag_tests PRIVATE srf::bag)
   add_test(NAME srf_bag_tests COMMAND srf_bag_tests)
 endif()
 
-# The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/).
+# The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/, param/).
 if(SRF_BUILD_TOOLS)
   add_executable(srf_cli
     src/main.cpp
@@ -82,9 +83,15 @@ if(SRF_BUILD_TOOLS)
     src/cli/topic/list.cpp
     src/cli/topic/hz.cpp
     src/cli/topic/echo.cpp
-    src/cli/topic/discover.cpp
-    src/cli/graph.cpp
-    src/cli/service/call.cpp)
+    src/cli/topic/relay.cpp
+    src/cli/topic/info.cpp
+    src/cli/app/collect.cpp
+    src/cli/app/list.cpp
+    src/cli/app/info.cpp
+    src/cli/app/graph.cpp
+    src/cli/app/run.cpp
+    src/cli/service/call.cpp
+    src/cli/param/param.cpp)
   set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
   target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)
   target_link_libraries(srf_cli PRIVATE srf::bag srf_engine::srf_engine)

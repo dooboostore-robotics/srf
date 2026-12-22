@@ -65,7 +65,7 @@ SRF는 C++20으로 작성한 로봇 프레임워크입니다. node, topic, timer
 
 ### 1. 사전 준비
 
-CMake 3.25 이상, C++20 컴파일러, git, zlib. zstd는 선택 사항입니다(`--compress`로 압축된 bag).
+CMake 3.25 이상, C++20 컴파일러, git, zlib, zstd.
 
 **macOS** — Xcode Command Line Tools(컴파일러, git, zlib)와 [Homebrew](https://brew.sh):
 
@@ -94,7 +94,7 @@ git clone https://github.com/dooboostore-robotics/srf.git && cd srf
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-srf에는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine)이 필요합니다. 이 저장소 옆에 체크아웃이 있으면(`../srf-engine` 또는 `-DSRF_ENGINE_DIR=/path`) 그것을 쓰고, 없으면 첫 configure 때 GitHub에서 내려받으므로(`-DSRF_ENGINE_GIT_TAG=main`) 네트워크가 필요합니다. zstd가 없으면 `srf bag: zstd not found — recording without compression`을 출력하고 계속 진행합니다. 빌드를 빠르게 하려면 `-G Ninja`를 붙이세요(`brew install ninja` / `sudo apt install ninja-build`).
+srf에는 [srf-engine](https://github.com/dooboostore-robotics/srf-engine)이 필요합니다. 이 저장소 옆에 체크아웃이 있으면(`../srf-engine` 또는 `-DSRF_ENGINE_DIR=/path`) 그것을 쓰고, 없으면 첫 configure 때 GitHub에서 내려받으므로(`-DSRF_ENGINE_GIT_TAG=main`) 네트워크가 필요합니다. 빌드를 빠르게 하려면 `-G Ninja`를 붙이세요(`brew install ninja` / `sudo apt install ninja-build`).
 
 ### 4. 빌드
 
@@ -155,8 +155,8 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 
 - **`CMake 3.25 or higher is required`** — CMake가 너무 오래되었습니다(Ubuntu 22.04에는 3.22가 들어 있습니다). [Kitware의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake`로 새 버전을 설치하세요.
 - **첫 configure가 `srf_engine`에서 멈추거나 실패함** — GitHub에서 srf-engine을 clone하는 중입니다. 네트워크/프록시를 확인하거나, 이 저장소 옆에 직접 clone한 뒤(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) 다시 configure하세요.
-- **`srf bag: zstd not found`** — 알림일 뿐입니다. `--compress`가 필요하면 `zstd`(macOS) / `libzstd-dev`(Ubuntu)를 설치하고 다시 configure하세요.
-- **`srf topic …` / `srf discover`가 아무것도 찾지 못함** — `--robot`(기본값 `127.0.0.1:9000`)에서 듣고 있는 로봇이 없습니다. 먼저 서버 포트를 지정해 로봇 앱을 실행하세요.
+- **`Could not find ZSTD_LIBRARY`** (또는 `ZSTD_INCLUDE_DIR`) — `zstd`(macOS) / `libzstd-dev`(Ubuntu)를 설치하고 다시 configure하세요.
+- **`srf topic …` / `srf app list`가 아무것도 찾지 못함** — `--robot`(기본값 `127.0.0.1:9000`)에서 듣고 있는 로봇이 없습니다. 먼저 서버 포트를 지정해 로봇 앱을 실행하세요.
 - **컴파일러나 CMake 버전을 바꾼 뒤 이상한 오류가 남** — 새 빌드 디렉터리로 configure하거나 `build/`를 지우세요.
 - **빌드 중 머신이 극도로 느려지거나 컴파일러가 강제 종료됨** — 기본 Makefile generator에서 숫자 없는 `-j`는 모든 컴파일 작업을 한꺼번에 시작합니다. 그래서 여기 빌드 명령은 `-j 4`를 씁니다. 코어와 RAM이 더 많다면(작업당 약 1 GB) 숫자를 올리거나, 알아서 적당한 숫자를 고르는 `-G Ninja`로 configure하세요.
 
@@ -171,10 +171,15 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 ```bash
 srf topic list        --robot 192.168.0.10:9000      # topic과 타입
 srf topic hz scan     --robot 192.168.0.10:9000      # 주기
+srf topic info -v scan --robot 192.168.0.10:9000     # 발행자, 구독자, QoS, 버린 수
 srf topic echo rosout --robot 192.168.0.10:9000      # 실시간 로그
+srf topic echo imu --once                            # 메시지 내용을 YAML로 (모든 타입, --field a.b면 그 필드만)
+srf topic relay scan scan2                           # 돌고 있는 topic을 다른 이름으로 다시 발행
 srf service call prompt/submit "put the can in"      # String 요청/응답 service
-srf discover                                         # 같은 네트워크의 SRF 앱(UDP announce)
-srf graph                                            # 이 앱이 붙은 App과 연결, 토픽을 내는 App
+srf app list                                         # 네트워크의 App과 그 너머의 App
+srf app info pak                                     # App 하나: topic, service, 연결, 시계
+srf app graph                                        # App들의 연결, 토픽을 내는 App
+srf app run router --relay-filter viz                # 로봇과 viz를 잇되 로봇끼리는 잇지 않는다 ('/viz.*/' = 이름 전체에 맞는 regex)
 ```
 
 recycling-ws 시뮬레이터에 대고 돌린 결과:
@@ -186,14 +191,15 @@ scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--robot`의 기본값은 `$SRF_ROBOT`, 없으면 `127.0.0.1:9000`입니다. `--robot auto`는 찾은 로봇이 하나뿐일 때 거기에 붙습니다. 토큰 인증이 필요한 로봇에는 `--token`(또는 `$SRF_TOKEN`)을 씁니다. 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli.md).
+`--robot`의 기본값은 `$SRF_ROBOT`, 없으면 `127.0.0.1:9000`입니다. `--robot auto`는 찾은 로봇이 하나뿐일 때 거기에 붙습니다. 토큰 인증이 필요한 로봇에는 `--token-file FILE`을 씁니다. 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## 녹화 (srf::bag)
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # 녹화 (MCAP)
+srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # 녹화 (MCAP, 로봇 터미널은 빼고)
 srf bag info run1.mcap                                   # 분석
 srf bag play run1.mcap --robot 127.0.0.1:9000            # 재생
+srf bag play run1.mcap --remap scan:=scan_old            # 다른 이름으로 재생
 srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # 요약 리포트
 ```

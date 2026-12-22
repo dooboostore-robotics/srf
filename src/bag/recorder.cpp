@@ -15,6 +15,8 @@
 
 namespace srf::bag {
 
+bool recorded_by_default(const std::string& topic) { return topic.find("system/terminal/") == std::string::npos; }
+
 Recorder::Recorder(RecorderOptions options)
     : options_(std::move(options)), filter_(options_.topics.begin(), options_.topics.end()) {}
 
@@ -49,7 +51,7 @@ void Recorder::start(srf_engine::Context& context) {
 // 발행한 스레드에서 동기로 불린다: 포인터만 큐에 넣고 바로 돌아간다.
 void Recorder::on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message,
                           srf_engine::QoS qos) {
-  if (!filter_.empty() && filter_.count(topic) == 0) {
+  if (filter_.empty() ? !recorded_by_default(topic) : filter_.count(topic) == 0) {
     return;
   }
   const srf_engine::net::TopicType* codec = srf_engine::net::find_topic_type(type);
@@ -57,14 +59,13 @@ void Recorder::on_publish(const std::string& topic, std::type_index type, const 
     unsupported_.fetch_add(1, std::memory_order_relaxed);
     return;
   }
-  const double now = context_->now();
-  const auto time_ns = static_cast<std::uint64_t>(std::llround(std::max(0.0, now) * 1e9));
   bool wake = false;
   {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (stopping_) {
+    if (stopping_) {  // 훅을 뗀 뒤에도 그때 발행하던 스레드가 한 번 더 부를 수 있다: context_ 는 stopping_ 다음에 비워진다
       return;
     }
+    const auto time_ns = static_cast<std::uint64_t>(std::llround(std::max(0.0, context_->now()) * 1e9));
     if (queue_.size() >= options_.max_queue) {
       dropped_.fetch_add(1, std::memory_order_relaxed);
       return;
@@ -142,6 +143,8 @@ void Recorder::run() {
             {"srf.qos.depth", item.qos.depth ? std::to_string(*item.qos.depth) : "keep_all"},
             {"srf.qos.durability", item.qos.latched() ? "transient_local" : "volatile"},
         };
+        if (item.qos.lifespan > 0.0) metadata["srf.qos.lifespan"] = std::to_string(item.qos.lifespan);  // 초
+        if (item.qos.deadline > 0.0) metadata["srf.qos.deadline"] = std::to_string(item.qos.deadline);
         channel = channels.emplace(key, writer_->add_channel(item.topic, std::string(item.codec->name), metadata)).first;
         if (item.qos.latched()) {
           latched[key] = Latched{std::min<std::size_t>(item.qos.depth.value_or(1), 100), metadata, {}};

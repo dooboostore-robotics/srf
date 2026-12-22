@@ -65,7 +65,7 @@ Copy the blocks in order. Each one was run as written on macOS and on clean Ubun
 
 ### 1. Prerequisites
 
-CMake 3.25 or newer, a C++20 compiler, git and zlib. zstd is optional (compressed bags with `--compress`).
+CMake 3.25 or newer, a C++20 compiler, git, zlib and zstd.
 
 **macOS** — the Xcode Command Line Tools (compiler, git, zlib) and [Homebrew](https://brew.sh):
 
@@ -94,7 +94,7 @@ git clone https://github.com/dooboostore-robotics/srf.git && cd srf
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 ```
 
-srf needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine). If a checkout sits next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) it is used; otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. Without zstd it prints `srf bag: zstd not found — recording without compression` and carries on. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
+srf needs [srf-engine](https://github.com/dooboostore-robotics/srf-engine). If a checkout sits next to this repo (`../srf-engine`, or `-DSRF_ENGINE_DIR=/path`) it is used; otherwise the first configure downloads it from GitHub (`-DSRF_ENGINE_GIT_TAG=main`), so it needs network access. For faster builds add `-G Ninja` (`brew install ninja` / `sudo apt install ninja-build`).
 
 ### 4. Build
 
@@ -155,8 +155,8 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 
 - **`CMake 3.25 or higher is required`** — your CMake is too old (Ubuntu 22.04 ships 3.22). Install a newer one from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The first configure hangs or fails at `srf_engine`** — it is cloning srf-engine from GitHub. Check the network/proxy, or clone it yourself next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) and configure again.
-- **`srf bag: zstd not found`** — only a notice; install `zstd` (macOS) / `libzstd-dev` (Ubuntu) and configure again if you want `--compress`.
-- **`srf topic …` / `srf discover` find nothing** — no robot is listening at `--robot` (default `127.0.0.1:9000`); start the robot app with a server port first.
+- **`Could not find ZSTD_LIBRARY`** (or `ZSTD_INCLUDE_DIR`) — install `zstd` (macOS) / `libzstd-dev` (Ubuntu) and configure again.
+- **`srf topic …` / `srf app list` find nothing** — no robot is listening at `--robot` (default `127.0.0.1:9000`); start the robot app with a server port first.
 - **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
@@ -171,10 +171,15 @@ One executable to watch, call and record a robot from outside, without changing 
 ```bash
 srf topic list        --robot 192.168.0.10:9000      # topics and types
 srf topic hz scan     --robot 192.168.0.10:9000      # rate
+srf topic info -v scan --robot 192.168.0.10:9000     # publishers, subscribers, QoS, dropped
 srf topic echo rosout --robot 192.168.0.10:9000      # live log
+srf topic echo imu --once                            # message contents as YAML (any type; --field a.b for one field)
+srf topic relay scan scan2                           # publish a running topic again under another name
 srf service call prompt/submit "put the can in"      # String request/response service
-srf discover                                         # SRF apps on the same network (UDP announce)
-srf graph                                            # the Apps this one is linked to, and who publishes what
+srf app list                                         # Apps on the network and behind them
+srf app info pak                                     # one App: topics, services, links, clocks
+srf app graph                                        # how the Apps are linked, and who publishes what
+srf app run router --relay-filter viz                # join robots and viewers, but not robots with each other ('/viz.*/' = regex for the whole name)
 ```
 
 Against the recycling-ws simulator:
@@ -186,14 +191,15 @@ scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--robot` defaults to `$SRF_ROBOT`, else `127.0.0.1:9000`; `--robot auto` attaches to the only robot found. `--token` (or `$SRF_TOKEN`) for robots that require token authentication. All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
+`--robot` defaults to `$SRF_ROBOT`, else `127.0.0.1:9000`; `--robot auto` attaches to the only robot found. `--token-file FILE` for robots that require token authentication. All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## Recording (srf::bag)
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # record (MCAP)
+srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # record (MCAP; all but the robot terminal)
 srf bag info run1.mcap                                   # analyze
 srf bag play run1.mcap --robot 127.0.0.1:9000            # replay
+srf bag play run1.mcap --remap scan:=scan_old            # replay under another name
 srf bag export run1.mcap --format csv -o out/            # export (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # summary report
 ```

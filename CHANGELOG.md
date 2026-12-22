@@ -9,7 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- `srf` command-line tool: `srf bag record | play | info | export | report | summary`, `srf topic list | hz | echo | discover` and `srf service call`.
+- `srf param list | get | set`: parameters of a node, with the words of `ros2 param`; also switches topics off and on (`enable_<topic>`).
+- `srf app list | info | graph`: the Apps on the network and behind them, with or without `--robot`. Apps are chosen with `name`, `name#id` or `'#id'`.
+- `srf app run router`: an App that only joins other Apps, with `--relay-filter` to keep robots from reaching each other (names or regular expressions, `'/robot.*/'`).
+- `--app-token-file APP=FILE,...`: tokens of Apps with a token that are reached through another App.
+- `srf topic relay` refuses to close a loop with relays that are already running.
+- `srf topic info [-v] TOPIC`: type, publisher and subscription count; with `-v` each one's node, App, QoS and, for subscriptions, what it received and dropped (`ros2 topic info -v`).
+- Recordings keep a topic's QoS `lifespan` and `deadline`, and `srf bag play` publishes with them.
+- `srf topic relay INPUT OUTPUT`: publishes a running topic again under another name with the same type and QoS (`topic_tools relay`). `srf bag play --remap old:=new,...` publishes recorded topics under other names.
+- `srf` command-line tool: `srf bag record | play | info | export | report | summary`, `srf topic list | hz | echo` and `srf service call`.
 - `srf::bag` library: MCAP recording and replay (`srf::bag::Recorder`, `srf::bag::Player`) that apps can link to record in-process; optional zstd chunk compression.
 - Workspace build: as the top-level project, srf also builds srf-viz and srf-simulator when they are checked out next to it.
 - Umbrella documentation in `docs/`: framework overview, the `srf` command and bag recording.
@@ -17,6 +25,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `--token` and `SRF_TOKEN` are gone (other users can read them): use `--token-file FILE`.
+- Recording everything (`srf bag record -a`, or `Recorder` with no topic list) leaves out the robot terminal's `system/terminal/*`, which can carry typed passwords. Name them to record them.
+- `srf topic echo` prints the contents of every message type as YAML with `---` after each message (`ros2 topic echo`), not only `rosout` and String. Arrays longer than 128 are cut and show their length, image and point cloud bytes show only their size. New options: `--once`, `--field a.b`, `--full-length`.
+- `srf discover` and `srf graph` are gone: use `srf app list` and `srf app graph`.
+- `srf` with an unknown single word exits with code 2.
 - The engine is now `srf_engine` (`srf_engine/...`, `srf_engine::`, `srf_engine::srf_engine`); the bag library keeps `srf/bag/`, `srf::bag` and the `srf::bag` target — the `srf` name belongs to this repo (ROS-style: repo name = include folder = namespace = CMake target). Wire, topic, service and action names are unchanged.
 - One-step build: srf-engine is fetched from GitHub when it is not next to the repo (`SRF_ENGINE_GIT_TAG`, default `main`); README quick start in one command line.
 - The engine (`srf::core`) now lives in its own repository, srf-engine, found next to srf or through `-DSRF_ENGINE_DIR`.
