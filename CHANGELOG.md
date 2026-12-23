@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- Who sent a message: `srf topic info -v` and `srf app info` show each node's class, `srf topic echo -i` (`--include-message-info`, as in ROS 2) prints App, node and class before each message, and recordings keep them per channel (`srf bag info -v`). Older recordings still read.
 - `srf param list | get | set`: parameters of a node, with the words of `ros2 param`; also switches topics off and on (`enable_<topic>`).
 - `srf app list | info | graph`: the Apps on the network and behind them, with or without `--robot`. Apps are chosen with `name`, `name#id` or `'#id'`.
 - `srf app run router`: an App that only joins other Apps, with `--relay-filter` to keep robots from reaching each other (names or regular expressions, `'/robot.*/'`).

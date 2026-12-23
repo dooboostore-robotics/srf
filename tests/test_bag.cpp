@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "../src/cli/bag/summary.hpp"
 #include "srf_engine/app.hpp"
 #include "srf/bag/mcap.hpp"
 #include "srf/bag/player.hpp"
@@ -277,4 +278,84 @@ SRF_TEST(bag_leaves_terminal_topics_out_unless_named) {  // 터미널에 친 비
   CHECK(all.find("s3cret") == std::string::npos);
   CHECK(all.find("system/terminal") == std::string::npos);
   CHECK(recorded({"system/terminal/out"}).find("s3cret-shown") != std::string::npos);
+}
+
+SRF_TEST(bag_keeps_who_sent_each_message) {
+  // 두 노드가 같은 토픽을 낸다: 채널이 갈리고, 이름은 채널 메타데이터에 한 번만
+  const std::string path = temp_path("origin.mcap");
+  srf::bag::RecorderOptions options;
+  options.path = path;
+  options.max_duration = 1.0;
+  options.quiet = true;
+  auto clock = std::make_shared<srf_engine::SimulatedTimeSource>(0.0);
+  srf_engine::Context::Options context_options;
+  context_options.name = "origin_bag";
+  context_options.time_source = clock;
+  std::vector<std::string> files;
+  std::uint64_t id = 0;
+  {
+    auto recorder = std::make_unique<srf::bag::Recorder>(options);
+    auto* recorder_ptr = recorder.get();
+    srf_engine::App app(nullptr, context_options, srf_engine::extensions(std::move(recorder)));
+    id = app.context().id();
+    srf_engine::Node b(app.context(), "b"), a(app.context(), "a");
+    const auto say = [&](double time, srf_engine::Node& node, const char* text) {
+      clock->set(time);
+      node.publish("state", srf_engine::msgs::String{text}, srf_engine::QOS_LATCHED);
+    };
+    // 새 파일에 다시 쓰는 차례가 어느 채널이 먼저인지와 상관없도록 두 쪽 다 마지막이 되어 본다
+    say(0.1, a, "a1"), say(0.2, b, "b1");
+    app.context().topics().publish("plain", srf_engine::msgs::String{"x"});
+    say(1.5, a, "a2");  // → 다음 파일: b1, a2
+    say(2.6, a, "a3"), say(3.7, b, "b2");  // → 다음 파일: a3, b2
+    app.shutdown();
+    files = recorder_ptr->files();
+  }
+  CHECK_EQ(3u, files.size());
+  const auto states = [](const std::string& file) {
+    std::string out;
+    srf::bag::Reader reader(file);
+    for (srf::bag::Message message; reader.next(message);) {
+      if (message.channel->topic != "state") continue;
+      const auto& meta = message.channel->metadata;
+      out += meta.at("srf.app") + "/" + meta.at("srf.node") + "/" + meta.at("srf.node_class") + "@" + std::to_string(message.log_time / 100000000ULL) + " ";
+    }
+    return out;
+  };
+  const std::string by_a = "origin_bag/a/srf_engine::Node@", by_b = "origin_bag/b/srf_engine::Node@";
+  if (files.size() == 3) {
+    CHECK_EQ(by_a + "1 " + by_b + "2 " + by_a + "15 ", states(files[0]));
+    CHECK_EQ(by_b + "2 " + by_a + "15 " + by_a + "26 " + by_b + "37 ", states(files[1]));
+    CHECK_EQ(by_a + "26 " + by_b + "37 ", states(files[2]));
+  }
+  const auto summary = srf::cli::summarize(files);  // srf bag info -v: 나눈 파일의 같은 발행자는 하나로
+  for (const auto& topic : summary.topics) {
+    if (topic.topic == "state") {
+      CHECK_EQ(2u, topic.origins.size());
+      CHECK_EQ(srf_engine::net::app_tag("origin_bag", id), topic.origins[0].app);
+      CHECK_EQ(std::string("a"), topic.origins[0].node);
+      CHECK_EQ(std::uint64_t{9}, topic.origins[0].count + topic.origins[1].count);
+    }
+    if (topic.topic == "plain") {  // 노드 없이 낸 것: App 만 안다
+      CHECK_EQ(1u, topic.origins.size());
+      CHECK_EQ(std::string(), topic.origins[0].node);
+      CHECK(!topic.origins[0].app.empty());
+    }
+  }
+  for (const auto& file : files) std::filesystem::remove(file);
+}
+
+SRF_TEST(bag_without_origin_metadata_still_reads) {  // 이 칸이 없던 때의 녹화
+  const std::string path = temp_path("old.mcap");
+  {
+    srf::bag::Writer writer(path);
+    const auto channel = writer.add_channel("scan", "sensor_msgs/LaserScan", {{"srf.qos.depth", "10"}, {"srf.qos.durability", "volatile"}});
+    const std::uint8_t data[1] = {0};
+    writer.write(channel, 5, 5, data, 1);
+  }
+  const auto summary = srf::cli::summarize({path});
+  CHECK_EQ(1u, summary.topics.size());
+  CHECK_EQ(std::uint64_t{1}, summary.total);
+  CHECK(summary.topics[0].origins.size() == 1 && summary.topics[0].origins[0].app.empty());
+  std::filesystem::remove(path);
 }

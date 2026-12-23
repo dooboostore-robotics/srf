@@ -1,10 +1,12 @@
 #include "summary.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 
 #include "srf/bag/mcap.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 
 namespace srf::cli {
@@ -21,6 +23,7 @@ BagSummary summarize(const std::vector<std::string>& paths) {
     summary.file_bytes += std::filesystem::file_size(path);
     srf::bag::Reader reader(path);
     srf::bag::Message message;
+    std::map<std::uint16_t, std::size_t> origin_of;  // 이 파일의 채널 → 그 토픽의 origins 자리
     while (reader.next(message)) {
       const auto& channel = *message.channel;
       const auto key = std::make_pair(channel.topic, channel.type);
@@ -36,6 +39,18 @@ BagSummary summarize(const std::vector<std::string>& paths) {
       TopicSummary& topic = summary.topics[found->second];
       ++topic.count;
       topic.bytes += message.data.size();
+      const auto [seen, first_time] = origin_of.try_emplace(channel.id, topic.origins.size());
+      if (first_time) {
+        const auto meta = [&](const char* name) { const auto it = channel.metadata.find(name); return it == channel.metadata.end() ? std::string() : it->second; };
+        TopicSummary::Origin origin{meta("srf.app"), meta("srf.node"), meta("srf.node_class")};
+        if (const auto id = meta("srf.app_id"); !id.empty()) origin.app = srf_engine::net::app_tag(origin.app.empty() ? "?" : origin.app, std::strtoull(id.c_str(), nullptr, 16));
+        const auto same = std::find_if(topic.origins.begin(), topic.origins.end(), [&](const auto& known) {  // 나눈 파일마다 채널 번호는 다르다
+          return known.app == origin.app && known.node == origin.node && known.node_class == origin.node_class;
+        });
+        seen->second = static_cast<std::size_t>(same - topic.origins.begin());
+        if (same == topic.origins.end()) topic.origins.push_back(std::move(origin));
+      }
+      ++topic.origins[seen->second].count;
       times[found->second].push_back(message.log_time);
       summary.begin = summary.total == 0 ? message.log_time : std::min(summary.begin, message.log_time);
       summary.end = std::max(summary.end, message.log_time);

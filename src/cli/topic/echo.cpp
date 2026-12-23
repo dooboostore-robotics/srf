@@ -59,9 +59,18 @@ std::string echo_text(const srf_engine::net::TopicType& type, const void* messag
   return srf_engine::yaml::dump(full_length ? *value : truncated(*value));
 }
 
+std::string origin_text(const srf_engine::net::MessageOrigin& origin) {
+  const auto known = [](const std::string& text) { return text.empty() ? std::string("?") : text; };
+  Json json = Json::object();
+  json["app"] = srf_engine::net::app_tag(known(origin.name), origin.id);
+  json["node"] = known(origin.node);
+  json["node_class"] = known(origin.node_class);
+  return srf_engine::yaml::dump(json);
+}
+
 int topic_echo(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf topic echo TOPIC [--once] [--field a.b] [--full-length] [--robot HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--robot HOST:PORT]\n");
     return 2;
   }
   const std::string robot = robot_address(args);
@@ -69,6 +78,7 @@ int topic_echo(const srf_engine::Args& args) {
   const std::string field = args.get("--field");
   const bool full_length = args.flag("--full-length");
   const bool once = args.flag("--once");
+  const bool with_info = args.flag("-i") || args.flag("--include-message-info");
   srf_engine::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {
     return 1;
@@ -84,6 +94,7 @@ int topic_echo(const srf_engine::Args& args) {
       return;  // --once 뒤에 더 온 것
     }
     const auto n = ++count;
+    if (with_info) std::printf("%s---\n", origin_text(srf_engine::net::message_origin()).c_str());
     if (codec->name == "rcl_interfaces/Log" && field.empty()) {
       const auto& log = *static_cast<const srf_engine::msgs::Log*>(message);
       std::printf("[%.3f] [%s] [%s]: %s  (%s:%u)\n", log.stamp,

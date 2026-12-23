@@ -29,7 +29,7 @@ extern std::atomic<bool> g_stop;  // Ctrl+C
 
 
 // 값 없는 플래그 (나머지 "-x 값" 은 옵션)
-inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-v", "--verbose", "-h", "--help"};
+inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-i", "--include-message-info", "-v", "--verbose", "-h", "--help"};
 std::string robot_address(const srf_engine::Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
 std::vector<std::string> split_apps(const std::string& text);  // split_commas 와 같되 /regex/ 안의 쉼표에서는 나누지 않는다 (--relay-filter)
@@ -57,6 +57,7 @@ int topic_list(const srf_engine::Args& args);
 int topic_hz(const srf_engine::Args& args);
 int topic_echo(const srf_engine::Args& args);
 // topic echo 가 찍는 메시지 하나 (YAML). field: "a.b" 면 그것만, 없는 필드면 std::runtime_error. type.to_json 이 있어야 한다
+std::string origin_text(const srf_engine::net::MessageOrigin& origin);  // srf topic echo -i 가 메시지 앞에 찍는 app · node · node_class (모르면 "?")
 std::string echo_text(const srf_engine::net::TopicType& type, const void* message, std::string field = {}, bool full_length = false);
 int topic_relay(const srf_engine::Args& args);
 int param(const srf_engine::Args& args, const std::string& command);  // list · get · set

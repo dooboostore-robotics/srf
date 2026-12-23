@@ -228,8 +228,10 @@ int bag_export(const srf_engine::Args& args) {
         auto channel_id = foxglove_channels.find(channel.topic);
         if (channel_id == foxglove_channels.end()) {
           const std::string schema = "{\"type\":\"object\",\"title\":\"" + channel.type + "\"}";
+          auto metadata = channel.metadata;  // 토픽마다 채널 하나로 모은다: 보낸 곳은 여럿일 수 있어 뺀다
+          for (const char* origin : {"srf.app", "srf.app_id", "srf.node", "srf.node_class"}) metadata.erase(origin);
           channel_id = foxglove_channels
-                           .emplace(channel.topic, foxglove->add_channel(channel.topic, channel.type, channel.metadata,
+                           .emplace(channel.topic, foxglove->add_channel(channel.topic, channel.type, metadata,
                                                                          "json", "jsonschema", schema))
                            .first;
         }

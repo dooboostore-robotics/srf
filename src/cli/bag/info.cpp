@@ -5,9 +5,10 @@ namespace srf::cli {
 
 int bag_info(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf bag info FILE...\n");
+    std::fprintf(stderr, "usage: srf bag info [-v] FILE...\n");
     return 2;
   }
+  const bool verbose = args.flag("-v") || args.flag("--verbose");
   const BagSummary s = summarize(args.positional());
   for (const auto& file : s.files) {
     std::printf("file:      %s\n", file.c_str());
@@ -31,6 +32,10 @@ int bag_info(const srf_engine::Args& args) {
     }
     std::printf("%-28s %-32s %9llu %9s %10s  %s\n", t.topic.c_str(), t.type.c_str(),
                 static_cast<unsigned long long>(t.count), hz, human_bytes(static_cast<double>(t.bytes)).c_str(), gaps);
+    if (verbose) {  // 보낸 곳마다: App · 노드 · 클래스
+      const auto known = [](const std::string& text) { return text.empty() ? "?" : text.c_str(); };
+      for (const auto& origin : t.origins) std::printf("    %s · %s · %s  %llu\n", known(origin.app), known(origin.node), known(origin.node_class), static_cast<unsigned long long>(origin.count));
+    }
   }
   if (!s.log_levels.empty()) {
     std::printf("\nlogs:     ");

@@ -18,6 +18,12 @@
 namespace srf_engine::net {
 struct TopicType;
 }
+namespace srf_engine::net::detail {
+struct NodeName;
+}
+namespace srf_engine::detail {
+struct Delivery;
+}
 
 namespace srf::bag {
 
@@ -40,6 +46,7 @@ struct RecorderOptions {
 
 // 발행되는 메시지를 MCAP 파일에 담는다.
 // 발행한 스레드는 메시지 포인터(shared_ptr<const T>)를 큐에 넣기만 한다 (복사·인코딩 없음).
+// 채널은 (토픽, 타입, 보낸 곳) 마다 하나: 보낸 App · 노드 · 클래스는 채널 메타데이터 (srf.app · srf.app_id · srf.node · srf.node_class) 에 한 번만 적는다.
 // 인코딩(topic_codec)과 파일 쓰기는 기록 스레드가 한다. 밀리면 로봇을 막지 않고 버린 개수를 센다.
 //
 //   srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(opts)));
@@ -68,9 +75,12 @@ class Recorder final : public srf_engine::Extension {
     std::shared_ptr<const void> message;
     srf_engine::QoS qos;
     std::uint64_t time_ns = 0;
+    std::uint64_t app = 0;                                    // 보낸 App
+    const srf_engine::net::detail::NodeName* node = nullptr;  // 낸 노드 (nullptr = 모른다)
   };
 
-  void on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos);
+  void on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos,
+                  const srf_engine::detail::Delivery& delivery);
   void run();
   std::string file_path(std::size_t index) const;
 

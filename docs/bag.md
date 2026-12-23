@@ -58,7 +58,7 @@ tests/test_bag.cpp
 | `--compress` | Compress with zstd chunks (when this build has libzstd) |
 | `--max-size 500M`, `--max-duration 10m` | Split files: `run1_0.mcap`, `run1_1.mcap` … The most recent latched messages (`map`, `tf_static`) are rewritten at the start of each new file, so any single file can be replayed on its own |
 | `srf bag play run1_*.mcap` | Replay split files back to back on a single timeline |
-| `srf bag info FILE...` | Topics, types, counts, Hz, sizes, gaps (intervals over 3× the median), counts per log level (for split files, latched messages are counted once more per file) |
+| `srf bag info [-v] FILE...` | Topics, types, counts, Hz, sizes, gaps (intervals over 3× the median), counts per log level; with `-v` the App, node and class that sent each topic, with counts (for split files, latched messages are counted once more per file) |
 | `srf bag export FILE... --format jsonl -o out.jsonl` | One message per line (JSON) |
 | `srf bag export FILE... --format csv -o out/` | One CSV per topic (nested fields `a.b`, short numeric arrays `a[0]`, long arrays `a.len`) |
 | `srf bag export FILE... --format foxglove -o fg.mcap` | MCAP with JSON messages — for plotting in Foxglove |
@@ -148,6 +148,7 @@ Node code stays the same; it receives recorded data instead of live sensors. Wit
 - MCAP. Records: Header, Schema, Channel, Message, Chunk (zstd, with `--compress`), DataEnd, Statistics (summary), Footer.
 - Message bodies are SRF binary (`topic_codec`, the same bytes sent over the network) with `message_encoding = "srf"`; the schema name is the SRF type name (`sensor_msgs/LaserScan`, etc.).
 - Channel metadata stores `srf.kind`, `srf.qos.depth`, `srf.qos.durability` and, when set, `srf.qos.lifespan` and `srf.qos.deadline`, so replay publishes with the original QoS.
+- Each sender of a topic has its own channel, with `srf.app`, `srf.app_id`, `srf.node` and `srf.node_class` in the metadata (left out when not known), so it costs nothing per message. Read by topic name, not by channel. Replay does not restore the sender: the messages come from the App that plays them. Older recordings have no such keys and read as before.
 - Verified that the official MCAP reader (Python `mcap`) reads the summary, channels and messages of uncompressed files, zstd-compressed files and Foxglove export files. A file whose recording was cut off (no summary) is still read up to where it ends.
 
 ## Recording your own message types

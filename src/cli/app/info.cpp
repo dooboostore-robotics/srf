@@ -31,11 +31,11 @@ void print_app(const FoundApp& app, std::uint64_t self) {
     return;
   }
   const auto& info = app.info;
-  std::set<std::string> nodes;
+  std::map<std::string, std::string> nodes;  // 이름 → 클래스
   std::vector<std::string> topics[2];  // [0] 구독, [1] 발행
   for (const auto& endpoint : info["endpoints"].as_array()) {
     const std::string node = endpoint["node"].as_string();
-    if (!node.empty()) nodes.insert(node);
+    if (!node.empty()) nodes[node] = endpoint["node_class"].as_string();
     topics[endpoint["publisher"].as_bool() ? 1 : 0].push_back(endpoint["topic"].as_string() + ": " + endpoint["type"].as_string() + "  [" + qos_text(endpoint) + "]  " + (node.empty() ? "?" : node));
   }
   std::set<std::string> services;
@@ -49,7 +49,9 @@ void print_app(const FoundApp& app, std::uint64_t self) {
     actions.push_back(action);
   }
   for (auto& list : topics) std::sort(list.begin(), list.end());
-  section("Nodes", {nodes.begin(), nodes.end()});
+  std::vector<std::string> node_lines;
+  for (const auto& [node, node_class] : nodes) node_lines.push_back(node + ": " + (node_class.empty() ? "?" : node_class));
+  section("Nodes", node_lines);
   section("Subscribers", topics[0]);
   section("Publishers", topics[1]);
   section("Service Servers", {services.begin(), services.end()});

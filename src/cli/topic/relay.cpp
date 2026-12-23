@@ -67,7 +67,7 @@ int topic_relay(const srf_engine::Args& args) {
   srf_engine::App app(nullptr, options);
   // 구독 콜백은 QoS 를 모른다: 받은 메시지를 QoS 와 함께 주는 발행 훅에서 잇는다 (녹화와 같은 자리).
   // 연결되기 전에 단다 — 구독을 알리기 전에 온 latched 값은 다시 오지 않는다 (중복으로 버려진다)
-  app.context().topics().add_publish_hook([&](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos) {
+  app.context().topics().add_publish_hook([&](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos, const auto&) {
     if (topic != input) {
       return;
     }

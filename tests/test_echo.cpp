@@ -33,6 +33,14 @@ SRF_TEST(echo_shows_values) {
   CHECK_EQ(text.data + "\n", echo(text));  // 따옴표 없이 그대로
 }
 
+SRF_TEST(echo_message_info_names_the_sender) {
+  const auto known = srf_engine::yaml::parse(srf::cli::origin_text({0xa270e4aabbccddeeULL, "pak", "lidar", "lds03_srf::nodes::Lds03Node"}));
+  CHECK(known["app"].as_string().rfind("pak#a270e4", 0) == 0);
+  CHECK_EQ(std::string("lidar"), known["node"].as_string());
+  CHECK_EQ(std::string("lds03_srf::nodes::Lds03Node"), known["node_class"].as_string());
+  CHECK_EQ(std::string("?"), srf_engine::yaml::parse(srf::cli::origin_text({1, "", "", ""}))["node"].as_string());
+}
+
 SRF_TEST(echo_truncates_long_arrays) {
   srf_engine::msgs::LaserScan scan;
   scan.ranges.assign(360, 1.5F);

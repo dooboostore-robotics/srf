@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <map>
 #include <set>
+#include <tuple>
 #include <utility>
 
 #include "srf/bag/mcap.hpp"
@@ -37,8 +38,9 @@ void Recorder::start(srf_engine::Context& context) {
     }
   });
   hook_id_ = context.topics().add_publish_hook(
-      [this](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos) {
-        on_publish(topic, type, message, qos);
+      [this](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos,
+             const srf_engine::detail::Delivery& delivery) {
+        on_publish(topic, type, message, qos, delivery);
       });
   if (!options_.quiet) {
     system_log(srf_engine::LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),
@@ -50,7 +52,7 @@ void Recorder::start(srf_engine::Context& context) {
 
 // 발행한 스레드에서 동기로 불린다: 포인터만 큐에 넣고 바로 돌아간다.
 void Recorder::on_publish(const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message,
-                          srf_engine::QoS qos) {
+                          srf_engine::QoS qos, const srf_engine::detail::Delivery& delivery) {
   if (filter_.empty() ? !recorded_by_default(topic) : filter_.count(topic) == 0) {
     return;
   }
@@ -71,7 +73,7 @@ void Recorder::on_publish(const std::string& topic, std::type_index type, const 
       return;
     }
     wake = queue_.empty();  // 기록 스레드는 깨면 쌓인 것을 한 번에 가져간다: 비어 있을 때만 깨운다
-    queue_.push_back(Item{topic, codec, message, qos, time_ns});
+    queue_.push_back(Item{topic, codec, message, qos, time_ns, delivery.origin != 0 ? delivery.origin : context_->id(), delivery.node});
   }
   if (wake) {
     cv_.notify_one();
@@ -89,7 +91,7 @@ std::string Recorder::file_path(std::size_t index) const {
 }
 
 void Recorder::run() {
-  using Key = std::pair<std::string, const srf_engine::net::TopicType*>;
+  using Key = std::tuple<std::string, const srf_engine::net::TopicType*, std::uint64_t, const srf_engine::net::detail::NodeName*>;  // 토픽 · 타입 · 보낸 App · 노드
   struct Latched {
     std::size_t depth = 1;
     Metadata metadata;
@@ -100,6 +102,8 @@ void Recorder::run() {
   std::uint64_t file_start = 0;
   bool file_has_message = false;
   std::uint64_t closed_bytes = 0;
+  const std::uint64_t app_id = context_->id();
+  const std::string app_name = context_->name();
   srf_engine::net::RpcWriter buffer;
   std::deque<Item> batch;
   const auto rotate = [&] {
@@ -114,13 +118,13 @@ void Recorder::run() {
     writer_ = std::make_unique<Writer>(next, options_.compress ? Compression::Zstd : Compression::None);
     channels.clear();
     file_has_message = false;
+    std::multimap<std::uint64_t, std::pair<std::uint16_t, const std::vector<std::uint8_t>*>> again;  // 시각 순: 한 토픽을 여럿이 내도 마지막 값이 마지막에 남게
     for (const auto& [key, cache] : latched) {
-      const auto channel = writer_->add_channel(key.first, std::string(key.second->name), cache.metadata);
+      const auto channel = writer_->add_channel(std::get<0>(key), std::string(std::get<1>(key)->name), cache.metadata);
       channels.emplace(key, channel);
-      for (const auto& [time, bytes] : cache.messages) {
-        writer_->write(channel, time, time, bytes.data(), bytes.size());
-      }
+      for (const auto& [time, bytes] : cache.messages) again.emplace(time, std::pair{channel, &bytes});
     }
+    for (const auto& [time, entry] : again) writer_->write(entry.first, time, time, entry.second->data(), entry.second->size());
     if (!options_.quiet) {
       system_log(srf_engine::LogLevel::Info, "srf.bag", "split → %s", next.c_str());
     }
@@ -135,7 +139,7 @@ void Recorder::run() {
       batch.swap(queue_);
     }
     for (auto& item : batch) {
-      const auto key = std::make_pair(item.topic, item.codec);
+      const Key key{item.topic, item.codec, item.app, item.node};
       auto channel = channels.find(key);
       if (channel == channels.end()) {
         Metadata metadata{
@@ -145,6 +149,12 @@ void Recorder::run() {
         };
         if (item.qos.lifespan > 0.0) metadata["srf.qos.lifespan"] = std::to_string(item.qos.lifespan);  // 초
         if (item.qos.deadline > 0.0) metadata["srf.qos.deadline"] = std::to_string(item.qos.deadline);
+        char id[17];
+        std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(item.app));
+        metadata["srf.app_id"] = id;
+        const auto put = [&](const char* name, const std::string& value) { if (!value.empty()) metadata[name] = value; };  // 모르면 뺀다
+        put("srf.app", item.app == app_id ? app_name : srf_engine::net::app_name(item.app));
+        if (item.node != nullptr) put("srf.node", item.node->node), put("srf.node_class", item.node->node_class);
         channel = channels.emplace(key, writer_->add_channel(item.topic, std::string(item.codec->name), metadata)).first;
         if (item.qos.latched()) {
           latched[key] = Latched{std::min<std::size_t>(item.qos.depth.value_or(1), 100), metadata, {}};

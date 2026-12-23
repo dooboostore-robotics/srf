@@ -20,6 +20,11 @@ struct TopicSummary {
   std::uint64_t median_gap = 0;
   long long long_gaps = 0;              // 중앙값의 3배를 넘는 간격 수
   double hz = 0.0;
+  struct Origin {
+    std::string app, node, node_class;  // 모르면 "" (이 칸이 없던 때의 녹화)
+    std::uint64_t count = 0;
+  };
+  std::vector<Origin> origins;          // 보낸 곳마다, 처음 나온 순서
   std::vector<std::uint32_t> per_second;  // 녹화 시작부터 1초 칸마다 개수
 };
 

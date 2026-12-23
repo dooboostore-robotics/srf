@@ -46,9 +46,9 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf
 
 ```text
 srf topic list                       Robot's topics and types
-srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, App, QoS, received, dropped)
+srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, class, App, QoS, received, dropped)
 srf topic hz TOPIC                   Receive rate (every second)
-srf topic echo TOPIC [--once] [--field a.b] [--full-length]   Print message contents (rosout in log format)
+srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i]   Print message contents (rosout in log format)
 srf topic relay INPUT OUTPUT         Publish a topic again under another name
 srf service call NAME [TEXT]         Call a String request/response service
 srf app list [--seconds N]           Apps on the network and behind them
@@ -132,6 +132,7 @@ Type: geometry_msgs/Twist
 Publisher count: 1
 
 Node name: teleop
+Node class: srf_engine::Node
 App: viz#34de1f
 Topic type: geometry_msgs/Twist
 Endpoint type: PUBLISHER
@@ -144,6 +145,7 @@ QoS profile:
 Subscription count: 1
 
 Node name: twist_mux
+Node class: srf_mux::TwistMuxNode
 App: pak#a270e4
 Topic type: geometry_msgs/Twist
 Endpoint type: SUBSCRIPTION
@@ -161,7 +163,7 @@ Statistics:
   Incompatible deadline: 0
 ```
 
-- `App` and `Statistics` are additions of srf. The statistics are counted by the subscribing App. Items srf does not have are left out: namespace, type hash, GID, Reliability, Liveliness.
+- `Node class` (the C++ class with namespaces), `App` and `Statistics` are additions of srf. The statistics are counted by the subscribing App. Items srf does not have are left out: namespace, type hash, GID, Reliability, Liveliness.
 - `Node name: ?` means the App publishes or subscribes without a node (`context.topics()`), and `Age: ?` that nothing arrived yet or the clock offset of the sender is unknown.
 - A publisher's QoS is that of its last message. An App that does not answer is named on stderr; its endpoints are missing from the list.
 - Exit code 1 when no App publishes or subscribes to the topic.
@@ -192,6 +194,7 @@ As with `ros2 topic echo`, `---` ends each message (not on `rosout`), and an arr
 |---|---|
 | `--once` | Print one message and exit |
 | `--field a.b` | Print only that field. A field that does not exist ends the command with exit code 1 |
+| `-i`, `--include-message-info` | Print `app`, `node` and `node_class` of the sender and `---` before each message (`?` = not known: published without a node) |
 | `--full-length` | Print arrays in full (image and point cloud bytes stay a size) |
 
 ```bash
@@ -290,7 +293,7 @@ Record, replay, summary, export and report are documented with their options in 
 |---|---|
 | `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`--output` instead of `-o`) |
 | `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--remap old:=new,...` |
-| `bag info FILE...` | — |
+| `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
 | `bag report FILE...` | `-o report.html` (default `report.html`) |
 
