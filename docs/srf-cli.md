@@ -319,7 +319,7 @@ One subcommand = one file. To add a new command:
 
 ## Caveats · Limits
 
-- There is no `topic pub` command (publish from the terminal) yet. For control, use Teleop in the [web viewer](https://github.com/dooboostore-robotics/srf-viz/blob/main/docs/web.md) or the drive tab in the [TUI](https://github.com/dooboostore-robotics/srf-viz/blob/main/docs/tui.md).
+- There is no `topic pub` command (publish from the terminal) yet. For control, use the `teleop` plugin of [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) in a web, Qt or terminal viewer.
 - `service call` only supports String ↔ String services.
 - Internal action event topics (`…/_action/event`) appear in the list but cannot be sent remotely.
 

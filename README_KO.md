@@ -51,6 +51,7 @@ SRF는 C++20으로 작성한 로봇 프레임워크입니다. node, topic, timer
 | [srf-map](https://github.com/dooboostore-robotics/srf-map) | 지도 `srf_map::srf_map`: nav2 지도 파일(map_io), map server / saver / catalog node 와 map_marker node(이름 붙은 마커와 keepout / speed 구역, `markers.yaml`); 웹 뷰어의 지도 레이어와 마커 패널 |
 | [srf-control](https://github.com/dooboostore-robotics/srf-control) | 하드웨어 제어 `srf_control::srf_control`(ros2_control 방식): hardware interface, 읽기 · 쓰기 루프, controller manager, joint state broadcaster, trajectory · forward command · diff drive controller |
 | [srf-mux](https://github.com/dooboostore-robotics/srf-mux) | Command mux `srf_mux::srf_mux`: 여러 속도 명령(`twist_mux`) · 팔 관절 명령(`joint_state_mux`) 중 우선순위가 가장 높고 살아 있는 것 하나만 내보냅니다 |
+| [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop) | 사람이 몰기 `srf_teleop::srf_teleop`: 손으로 움직이는 로봇을 다른 로봇이 따라 하기 (`leader_follower`), 뷰어 plugin `teleop` · `teleop_drone` (web · Qt · 터미널) |
 | [srf-imu](https://github.com/dooboostore-robotics/srf-imu) | IMU 합치기 `srf_imu::srf_imu`: IMU 여럿을 `imu/data` 하나로 (`imu_merge`) |
 | [srf-point-cloud](https://github.com/dooboostore-robotics/srf-point-cloud) | 점구름 노드 `srf_point_cloud::srf_point_cloud`: 여러 센서의 점구름을 하나로 (`concatenate_data`) |
 | [srf-scheduler](https://github.com/dooboostore-robotics/srf-scheduler) | 스케줄러 `srf_scheduler::srf_scheduler`: cron 시각에 String action으로 goal을 보냅니다("매일 9시에 재활용품 분류하기"); 작업과 실행 기록은 파일에 저장됩니다; 웹 뷰어의 스케줄러 패널 |
