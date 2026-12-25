@@ -165,6 +165,10 @@ void refuse_recording(const std::string& output, const std::vector<std::string>&
     std::error_code unknown;
     if (std::filesystem::equivalent(output, recording, unknown)) throw srf_engine::i18n::Error("%s is the recording itself: choose another name", output.c_str());
   }
+  std::error_code unknown;
+  std::string kind = std::filesystem::weakly_canonical(output, unknown).extension().string();  // 링크면 그 끝의 이름
+  for (char& c : kind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  if (kind == ".mcap" && std::filesystem::exists(output, unknown)) throw srf_engine::i18n::Error("%s is there already, and a recording is never written over: choose another name", output.c_str());
 }
 std::string human_bytes(double bytes) {
   char text[32];

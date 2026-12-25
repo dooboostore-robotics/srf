@@ -49,7 +49,7 @@ std::map<std::string, std::string> remote_topics(srf_engine::Context& context); 
 const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic);  // 원격 토픽의 코덱
 std::vector<std::string> app_services(srf_engine::Context& context);  // 닿는 App 마다의 srf/apps/<id>. 광고가 중계로 다 퍼질 때까지 기다린다 (최대 3 초)
 std::string human_bytes(double bytes);
-void refuse_recording(const std::string& output, const std::vector<std::string>& recordings);  // 쓸 파일이 읽는 녹화이면 던진다
+void refuse_recording(const std::string& output, const std::vector<std::string>& recordings);  // 쓸 파일이 읽는 녹화이거나 이미 있는 .mcap 이면 던진다: 녹화는 다시 못 찍는다
 std::string short_bytes(double bytes);  // "1.2K" (표 한 칸)
 std::string link_stats(const srf_engine::Json& link);  // srf/apps/<id> 의 연결 하나: 왕복 지연 · 속도 (그 App 에서 본 것: ↑ 보냄 ↓ 받음)
 std::uint64_t parse_size(const std::string& text);    // "500M", "1G", "64K", "1000" → 바이트

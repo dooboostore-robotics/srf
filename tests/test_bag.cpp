@@ -763,7 +763,8 @@ SRF_TEST(bag_export_frames_keeps_image_bytes_inside_the_asked_range) {
 
   // -o 에 녹화를 잘못 적어도 (다른 이름의 같은 파일이어도) 한 바이트도 안 바뀐다
   const auto bytes_of = [](const std::string& file) { std::ifstream in(file, std::ios::binary); return std::string(std::istreambuf_iterator<char>(in), {}); };
-  const std::string before = bytes_of(path), other_name = temp_path("frames_link.mcap");
+  const std::string before = bytes_of(path);
+  std::string other_name = temp_path("frames_link.mcap");
   std::filesystem::remove(other_name);
   std::filesystem::create_symlink(path, other_name);
   for (const auto& target : {path, other_name}) {
@@ -773,6 +774,21 @@ SRF_TEST(bag_export_frames_keeps_image_bytes_inside_the_asked_range) {
       CHECK(refused);
     }
   }
+  // 읽는 녹화가 아니어도 이미 있는 .mcap 에는 쓰지 않는다 (cut = 남의 녹화)
+  const std::string others = bytes_of(cut);
+  std::filesystem::remove(other_name);
+  other_name = temp_path("frames_link.html");
+  std::filesystem::remove(other_name);
+  std::filesystem::create_symlink(cut, other_name);
+  for (const auto& target : {cut, other_name}) {
+    for (const auto& run : {+[](const std::string& from, const std::string& to) { srf::cli::bag_export(srf_engine::Args(std::vector<std::string>{from, "--format", "foxglove", "-o", to})); },
+                            +[](const std::string& from, const std::string& to) { srf::cli::bag_report(srf_engine::Args(std::vector<std::string>{from, "-o", to})); }}) {
+      bool refused = false;
+      try { run(path, target); } catch (const std::exception& error) { refused = std::string(error.what()).find("never written over") != std::string::npos; }
+      CHECK(refused);
+    }
+  }
+  CHECK(!others.empty() && bytes_of(cut) == others);
   CHECK(!before.empty() && bytes_of(path) == before);
   for (const auto& file : {path, cut, out, other_name}) std::filesystem::remove(file);
 }
