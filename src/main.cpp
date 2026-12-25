@@ -48,7 +48,7 @@ const char* kUsage =
     "\n"
     "APP: 이름 (그 이름 모두) · 이름#id · '#id' (앞 6 자리 이상) · '/regex/' (이름 전체에 맞아야 한다). 셸이 읽는 글자가 있으니 따옴표로 감싼다\n"
     "     여럿이면 되풀이한다 (--app pak --app '/pa2.*/'): 하나라도 맞으면 고른다. 쉼표로 나누지 않는다\n"
-    "공통: --server HOST:PORT  (auto = 자동 발견, 기본: 환경 변수 SRF_SERVER, 없으면 127.0.0.1:9000)\n"
+    "공통: --server HOST:PORT  붙을 App (예: --server pak.local:9000, auto = 자동 발견). 안 주면 환경 변수 SRF_SERVER, 그것도 없으면 127.0.0.1:9000\n"
     "      --key-file FILE    이 명령의 비밀키 파일 (srf key new). 보안을 켠 로봇에 붙을 때. 열쇠를 하나도 안 주면 보안을 끄고 붙는다\n"
     "      --server-key KEY   붙을 로봇의 공개키 (srf-key:…)\n"
     "      --app-key APP=KEY  다른 App 을 거쳐 닿는, 목록이 있는 App 의 공개키\n"

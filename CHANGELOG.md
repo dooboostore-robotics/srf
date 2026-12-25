@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- The App to attach to is `--server HOST:PORT` and `SRF_SERVER` (were `--robot` and `SRF_ROBOT`).
 - Tokens are gone (`--token`, `--token-file`, `--app-token-file`, `SRF_TOKEN`): each App has a key pair. The old options are errors.
 - Recording everything (`srf bag record -a`, or `Recorder` with no topic list) leaves out the robot terminal's `system/terminal/*`, which can carry typed passwords. Name them to record them.
 - `srf topic echo` prints the contents of every message type as YAML with `---` after each message (`ros2 topic echo`), not only `rosout` and String. Arrays longer than 128 are cut and show their length, image and point cloud bytes show only their size. New options: `--once`, `--field a.b`, `--full-length`.
