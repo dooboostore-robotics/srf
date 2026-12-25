@@ -9,15 +9,6 @@ using srf::cli::param_text;
 using srf::cli::param_value;
 using srf_engine::ParamValue;
 
-SRF_TEST(relay_filter_commas_inside_a_regex_do_not_split) {
-  using List = std::vector<std::string>;
-  CHECK(srf::cli::split_apps("viz,/a{1,3}/,pak#e2a643") == (List{"viz", "/a{1,3}/", "pak#e2a643"}));
-  CHECK(srf::cli::split_apps("/a/b,c/,/d/") == (List{"/a/b,c/", "/d/"}));
-  CHECK(srf::cli::split_apps("//") == List{"//"});  // 엔진이 빈 regex 라고 거절한다
-  CHECK(srf::cli::split_apps("/robot1,viz,,") == (List{"/robot1", "viz"}));
-  CHECK(srf::cli::split_apps(",").empty());
-}
-
 SRF_TEST(param_text_reads_like_ros2) {
   CHECK_EQ(std::string("Boolean value is: True"), param_text("enable_scan", true));
   CHECK_EQ(std::string("Integer value is: 5"), param_text("n", std::int64_t{5}));

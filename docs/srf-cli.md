@@ -1,6 +1,8 @@
+English · [한국어](srf-cli_KO.md)
+
 # srf — Command-Line Tool
 
-> **Summary**: A single executable (`srf`) to watch a robot's topics (`topic`), call services (`service`), record and replay (`bag`), and see which Apps are on the network (`app`). Modeled after `ros2 topic` / `ros2 bag`.
+> **Summary**: A single executable (`srf`) to watch a robot's topics (`topic`), read and set parameters (`param`), call services (`service`), record and replay (`bag`), and see which Apps are on the network (`app`). Modeled after `ros2 topic` / `ros2 bag`.
 
 ## When to use
 
@@ -19,7 +21,7 @@ sequenceDiagram
   participant S as srf (peer "srf_topic")
   participant R as Robot SRF app
   U->>S: srf topic hz scan --robot 192.168.0.10:9000
-  S->>R: TCP connect (+ auth if --token-file is given)
+  S->>R: TCP connect (+ keys if the robot lists its clients)
   S->>R: Request remote topic list
   R-->>S: scan → sensor_msgs/LaserScan …
   S->>R: Subscribe to scan
@@ -50,11 +52,16 @@ srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, 
 srf topic hz TOPIC                   Receive rate (every second)
 srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i]   Print message contents (rosout in log format)
 srf topic relay INPUT OUTPUT         Publish a topic again under another name
+srf param list [NODE]                Parameters of a node (without NODE: of every node)
+srf param get NODE NAME              Print a value
+srf param set NODE NAME VALUE        Change a value
 srf service call NAME [TEXT]         Call a String request/response service
 srf app list [--seconds N]           Apps on the network and behind them
-srf app info APP                     One App: nodes, topics with QoS, services, actions, links, clocks, relay
+srf app info APP...                  Each chosen App: nodes, topics with QoS, services, actions, links, clocks, relay
 srf app graph [--services]           Tree, links, topic publishers, service owners
+srf app server add|move|remove …     Change the servers a running App connects to
 srf app run router [...]             Run an App that only joins other Apps
+srf key new FILE | key show FILE     Make this machine's key pair | print its public key
 srf bag record [-a | TOPIC...] -o FILE   Record    ┐
 srf bag play FILE...                     Replay    │  Details: bag.md
 srf bag info FILE...                     Summary   │
@@ -63,13 +70,25 @@ srf bag report FILE... [-o report.html]  Report    ┘
 srf -h | --help                      Usage
 ```
 
+### Choosing Apps
+
+Where a command takes an `APP`, it is `name` (every App of that name), `name#id`, `#id` (6 or more digits) or `/regex/` (the whole name must fit). Give several by **repeating** the option or the word; an App that fits any of them is chosen. Commas do not split. Quote them, because the shell reads `#`, `*` and `|` itself:
+
+```bash
+srf app info pak '/pa2.*/'
+srf param get lds03 enable_scan --app pak            # one App must answer: several are an error with the candidates
+srf app run router --relay-filter viz --relay-filter '/tablet.*/'
+```
+
 ### Common options
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--robot HOST:PORT` | Env var `SRF_ROBOT`, else `127.0.0.1:9000` | Robot to attach to. With **`auto`**, it spends 2 seconds looking for SRF apps sending announcements (UDP) on the same network and attaches if there is **exactly one** (if there are several, it lists them and exits) |
-| `--token-file FILE` | — | File with the token of the robot to attach to ([how to make one](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#tokens-one-per-listening-app-in-a-file)). There is no `--token` and no environment variable: other users could read them |
-| `--app-token-file APP=FILE,...` | — | Token files of Apps reached through another App (`--robot` is the App in the middle): `--app-token-file pak=secrets/pak.token` |
+| `--key-file FILE` | — | This machine's secret key ([keys](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), for robots with security on. **A command that gets no key at all attaches with security off** (robots with `network.security: false`); it never falls back from on to off |
+| `--server-key KEY` | — | The public key of that robot (`srf-key:…`) |
+| `--app-key APP=KEY` | — | Public key of an App reached through another App (`--robot` is the relay App): `--app-key pak=srf-key:…`. Repeat it for more Apps |
+| `--config APP_YAML` | — | Take the three above from the `network` section of this file (`key_file`, `servers` by address, `apps`), and `encrypt` |
 | `--timeout SEC` | 5 | How long to wait for a service (RPC) response. Raise it for slow services such as an LLM |
 
 ```bash
@@ -113,13 +132,14 @@ Boolean value is: True
 $ srf param set lds03 enable_scan false
 Set parameter successful
 $ srf param set lds03 port /dev/ttyUSB1
-Setting parameter failed: port 는 읽기 전용이다
+Setting parameter failed: lds03.port는 읽기 전용이다 (켤 때만 정한다 — 바꾸려면 다시 켠다)
 ```
 
-- `list` without a node lists the nodes of every App it can reach.
+- `list` without a node lists the parameters of every node of every App it can reach.
 - The value is read as YAML (`true`, `0.5`, `[1, 2]`) and must fit the type the parameter has now. A string parameter takes the text as it is.
-- `--app APP` picks the App when several have a node of that name.
+- `--app APP` picks the [App](#choosing-apps) when several have a node of that name. Only one may answer.
 - Text whose parameter name contains `token`, `key`, `password` or `secret` is shown as `<hidden>`.
+- Exits with 1 when the node or the parameter does not exist or the value is refused.
 
 ### `srf topic info [-v] TOPIC`
 
@@ -233,7 +253,7 @@ srf service call scheduler/list '{}'                        # service that excha
 
 ### Choosing an App: `APP`
 
-`pak` = every App of that name, `pak#e2a643` = the one whose id starts with those digits, `#e2a643` = by id alone (6 digits or more). The id changes every time the App starts. A shell reads a `#` at the start of a word as a comment, so quote it: `srf app info '#e2a643'`.
+Apps are chosen [as everywhere](#choosing-apps). An id changes every time the App starts.
 
 ### Which Apps the `app` commands see
 
@@ -243,47 +263,67 @@ With `--robot HOST:PORT` (or `SRF_ROBOT`), `app list`, `app info` and `app graph
 
 ```text
 $ srf app list
-app                          address                protocol token  reach
-far#f79b3d                   -                      v12      -      거쳐: router#99138b
-locked#616dcc                127.0.0.1:7004         v12      yes    ✗ 토큰이 필요하다 (--token-file)
-pak#35b9a1                   127.0.0.1:7001         v12      -      직접
-router#99138b                127.0.0.1:7003         v12      -      직접
+app                          address                protocol keys   reach
+far#f79b3d                   -                      v17      -      거쳐: router#99138b
+locked#616dcc                127.0.0.1:7004         v17      yes    ✗ 그 App 은 보안이 켜져 있다: 그 App 의 공개키 (--server-key · --config) 를 준다
+pak#35b9a1                   127.0.0.1:7001         v17      -      직접
+router#99138b                127.0.0.1:7003         v17      -      직접
 ```
 
-`reach` is `직접` ("directly attached"), `거쳐: X` ("through X") or `✗` with the reason an App could not be attached (token, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. The token is tried only on Apps that ask for one. Exits with code 1 if no App could be attached.
+`reach` is `직접` ("directly attached"), `거쳐: X` ("through X") or `✗` with the reason an App could not be attached (keys, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. With `--config`, each App's public key is looked up by its address in `servers`, then by its name in `apps`. Exits with code 1 if no App could be attached.
 
-### `srf app info APP`
+### `srf app info APP...`
 
-Shows every App that matches, in the order of `ros2 node info` (Subscribers, Publishers, Service Servers, Action Servers) with the QoS and node of each topic, then what srf adds: links (round trip, rates, dropped), clock offsets, `relay` and `relay_filter`. Service and action clients are not listed, because Apps do not announce them.
+Shows every App that matches, starting with its nodes and their classes, then in the order of `ros2 node info` (Subscribers, Publishers, Service Servers, Action Servers) with the QoS and node of each topic, then what srf adds: links (round trip, rates, dropped), clock offsets, `relay` and `relay_filter`. Service and action clients are not listed, because Apps do not announce them.
 
 ### `srf app graph [--services]`
 
 It prints:
 
-- the Apps: `name#id`, the listening port, whether a token is needed, and the servers each one connects to
+- the Apps: `name#id`, the listening port, whether it accepts only listed Apps (`keys`), and the servers each one connects to
 - a tree: the App that listens is the parent and the Apps connected to it are its children, with the round-trip time (rtt) and rates of each link (↑ sent by the child, ↓ received by the child)
 - the links with bytes, queue size and dropped frames
-- which App publishes each topic
+- which App publishes (`냄`) and subscribes to (`받음`) each topic; `!` marks one with two or more publishers
 - service owners. By default only services with two or more owners are listed, because the parameter services alone number in the hundreds. `--services` lists all of them
 
 An App that is connected but does not answer is shown as `(응답 없음)` ("no response").
 
-### `srf app run router [--name N] [--port P] [--host H] [--token-file FILE] [--relay-filter APP,...]`
+### `srf app server add|move APP HOST:PORT PUBLIC_KEY` · `srf app server remove APP HOST:PORT`
+
+Tells a running App to connect to one more server, to move to another one, or to leave one, without a restart ([what the App does](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app.md)).
+
+```bash
+srf app server move pak 192.168.0.20:9000 srf-key:… --robot 192.168.0.10:9000 --config pc.yaml
+```
+
+- Works only for Apps with `network.security` on that have this command (`srf_app`) in their `network.clients`. This side needs its own key, and the App's public key: `--server-key` when attached directly, `--app-key` or `apps` in `--config` when it is behind another App.
+- `PUBLIC_KEY` is the key of the new **server**, not of the App.
+- Prints what the App answered and exits with 1 when it refused: not reachable, another key, refused, timed out (3 s), or already there. After a failed move the App stays with its old server.
+- The App's app.yaml does not change. After a restart it connects to the servers written there.
+- The printed address is as seen from the **App**: `127.0.0.1` means the App's own machine.
+
+### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
 
 Runs an App with no nodes and no screen that joins the Apps connecting to it. Robots and viewers connect to it (`servers`, `SRF_VIZ_SERVER`, `--robot`) instead of to each other. `srf app run` alone lists what can be run.
 
 ```bash
-srf app run router --port 9000 --relay-filter viz    # viewers reach every robot, robots do not reach each other
+srf app run router --port 9000 --config router.yaml --relay-filter viz    # viewers reach every robot, robots do not reach each other
 ```
 
 | Option | Default | Meaning |
 |---|---|---|
 | `--name` | `router` | the App name others see |
 | `--port`, `--host` | `9000`, `0.0.0.0` | where it listens |
-| `--token-file` | none | file with the router's token, which the Apps must know |
-| `--relay-filter` | none | pass on only when the sender or the receiver is in this list: Apps, or regular expressions that match the whole name (`'viz,/robot.*/'`, quoted; commas inside `/…/` do not split). **Without it everything passes, and one robot's `cmd_vel` drives the others** — it prints a warning |
+| `--config` | none | app.yaml with the router's `network.security: true`, `network.key_file` and `network.clients`: only those Apps attach. An empty list lets nobody in. Without `security: true` anyone attaches |
+| `--security` | what `--config` says, else `off` | `on`: only the Apps in `network.clients`, with keys. `off`: anyone may attach, unconfirmed and in plain text. Wins over `--config`. With any security field written (`key_file`, `clients`, …) or a key given, and no word about security, the router does not start. The router and the Apps that attach to it need the same setting |
+| `--key-file` | none | the router's secret key, when it is not in `--config` |
+| `--relay-filter` | none | pass on only when the sender or the receiver is one of these [Apps](#choosing-apps). Repeat it for several (`--relay-filter viz --relay-filter '/robot.*/'`). **Without it everything passes, and one robot's `cmd_vel` drives the others** — it prints a warning |
 
 It logs each App that attaches and detaches. Message types it does not know pass too. The rules are the engine's: [relay and relay_filter](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay-relay_filter). Added round trip on one PC: 16 B 0.08 → 0.09 ms median and 0.25 → 0.5 ms at 95 %, 100 kB 0.9 → 1.9 ms median and 1.3 → 2.6 ms at 95 %.
+
+### `srf key new FILE` · `srf key show FILE`
+
+`new` makes this machine's key pair: the secret key goes into FILE (mode 600, an existing file is never overwritten) and the public key is printed. `show` prints it again. Put the public key into the other App's `network.clients`, `servers` or `apps`; the file stays on this machine.
 
 ### `srf bag …`
 
@@ -304,13 +344,13 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 - Internally, `srf` creates one `srf_engine::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
 - It waits 5 seconds for the connection. If it cannot attach, it prints `로봇 HOST:PORT에 연결하지 못했다` ("could not connect to robot HOST:PORT") and exits with code 1.
 - `hz` / `echo` look up the type in the remote topic list (retrying up to 10 times) and subscribe with that type's topic codec. Types without a codec cannot be received — to register your own type, see [bag.md › Recording your own message types](bag.md#recording-your-own-message-types).
-- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `--once`, `--full-length`, `-v`, `-h`, `--help`; every other `--option` takes a value after it.
+- Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `--once`, `--full-length`, `-i`, `--include-message-info`, `-v`, `--verbose`, `-h`, `--help`; every other `--option` takes a value after it.
 
 | Exit code | Meaning |
 |---|---|
 | 0 | Success (including `hz`, `echo`, `relay` and `record` stopped with Ctrl+C) |
 | 1 | Connection failure, topic or service not found, exception |
-| 2 | Usage error (missing arguments, unknown command) |
+| 2 | Usage error (missing arguments, unknown command). `srf --help` exits with 0, `srf topic --help` prints the same usage and exits with 2 |
 
 ## Extending
 
@@ -329,15 +369,16 @@ One subcommand = one file. To add a new command:
 ## Related docs
 
 - [bag.md](bag.md) — record and replay in depth
-- [Peer networking](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) — connections, tokens, auto-discovery
+- [Peer networking](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md) — connections, keys, auto-discovery
 - [Engine concepts](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md) — topics, services, QoS
 - [Viewers (viz)](https://github.com/dooboostore-robotics/srf-viz/blob/main/README.md)
 
 ## Source location
 
 - [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--token-file`/`--timeout`, connection, remote topics
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--key-file`/`--timeout`, connection, remote topics
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`; `collect.cpp` finds the Apps
+- [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)
-- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`; the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)
+- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`, `summary.cpp` (shared by `info` and `report`); the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)

@@ -17,15 +17,14 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   AppCollection out;
   srf_engine::Context::Options options;
   options.name = options.network.name = name;
-  const std::string token = srf_engine::net::token_argument(args);
+  const auto known = add_keys(args, options.network);
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
-  add_app_tokens(args, options.network);
 
   const std::string robot = args.get("--robot", srf_engine::env::get("SRF_ROBOT", "auto"));
   const double seconds = args.get("--seconds", 2.0);
   std::map<std::uint64_t, FoundApp> found;  // id → App
   if (robot != "auto") {
-    options.network.servers.emplace_back(robot, token);
+    options.network.servers.emplace_back(robot, server_key(args, known, robot));
   } else {
     for (const auto& peer : srf_engine::net::discover(seconds)) {
       FoundApp app;
@@ -33,14 +32,25 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
       app.id = peer.id;
       app.address = peer.host + ":" + std::to_string(peer.port);
       app.protocol = peer.version;
-      app.token = peer.auth;
+      app.listed_only = peer.auth;
+      std::string key = peer.auth ? server_key(args, known, app.address) : "";
+      if (peer.auth && key.empty()) {  // 이름은 상대가 댄 것이다: 가짜면 그 공개키를 증명하지 못해 붙지 않는다
+        for (const auto& entry : options.network.apps) {
+          if (srf_engine::net::parse_app(entry.app).matches(peer.id, peer.name)) {
+            key = entry.public_key;
+            break;
+          }
+        }
+      }
       if (peer.version != srf_engine::net::kPeerProtocolVersion) {
         app.problem = "규격이 다르다 (v" + std::to_string(peer.version) + ", 이 srf 는 v" + std::to_string(srf_engine::net::kPeerProtocolVersion) + ")";
-      } else if (peer.auth && token.empty()) {
-        app.problem = "토큰이 필요하다 (--token-file)";
+      } else if (peer.auth && (key.empty() || options.network.secret_key.empty())) {
+        app.problem = std::string("그 App 은 보안이 켜져 있다: ") + (key.empty() ? "그 App 의 공개키 (--server-key · --config)" : "내 열쇠 (--key-file · --config)") + " 를 준다";
+      } else if (peer.auth != options.network.security_on()) {
+        app.problem = peer.auth ? "그 App 은 보안이 켜져 있는데 이쪽은 꺼져 있다 (--config 의 network.security)" : "그 App 은 보안이 꺼져 있다: 열쇠를 주지 않아야 붙는다 (저절로 낮추지 않는다)";
       } else {
-        app.problem = peer.auth ? "붙지 못했다 (토큰이 다르거나 답이 없다)" : "붙지 못했다";  // 붙으면 지운다
-        options.network.servers.emplace_back(app.address, peer.auth ? token : "");
+        app.problem = peer.auth ? "붙지 못했다 (키가 다르거나 그 App 의 목록에 없다)" : "붙지 못했다";  // 붙으면 지운다
+        options.network.servers.emplace_back(app.address, key);
       }
       if (app.id == 0) out.apps.push_back(std::move(app));  // id 를 안 알리는 옛 규격: 붙지 못한다
       else found[app.id] = std::move(app);
@@ -61,7 +71,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   if (direct.empty() && robot != "auto") {
     FoundApp app;
     app.address = robot;
-    app.problem = "붙지 못했다 (App 이 그 주소에서 기다리는지, 토큰 · 규격이 같은지 확인)";
+    app.problem = "붙지 못했다 (App 이 그 주소에서 기다리는지, 키 · 규격이 맞는지 확인)";
     out.apps.push_back(std::move(app));
     return out;
   }
@@ -88,7 +98,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
       app.info = std::move(*info);
       app.name = app.info["app"].as_string();
       app.protocol = static_cast<int>(app.info["protocol"].as_int());
-      app.token = app.info["token"].as_bool();
+      app.listed_only = app.info["authenticated"].as_bool();
       app.problem.clear();
     } catch (const std::exception& error) {
       app.problem = std::string("답이 없다: ") + error.what();

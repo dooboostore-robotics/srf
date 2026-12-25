@@ -1,5 +1,7 @@
 #include "common.hpp"
 
+#include "srf_engine/app_config.hpp"
+#include "srf_engine/net/keys.hpp"
 #include "srf_engine/util/env.hpp"
 
 #include <cctype>
@@ -45,39 +47,38 @@ std::vector<std::string> split_commas(const std::string& text) {
   return items;
 }
 
-std::vector<std::string> split_apps(const std::string& text) {
-  std::vector<std::string> items;
-  for (std::size_t at = 0; at < text.size();) {
-    std::size_t end = std::min(text.find(',', at), text.size());
-    if (text[at] == '/') {  // regex 는 바로 뒤가 쉼표나 끝인 / 에서 닫힌다. 없으면 / 로 시작하는 이름이다
-      for (auto close = text.find('/', at + 1); close != std::string::npos; close = text.find('/', close + 1)) {
-        if (close + 1 < text.size() && text[close + 1] != ',') continue;
-        end = close + 1;
-        break;
-      }
-    }
-    if (end > at) items.push_back(text.substr(at, end - at));
-    at = end + 1;
-  }
-  return items;
-}
-
 srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name) {
   srf_engine::Context::Options options;
   options.name = name;
   options.network.name = name;
-  options.network.servers.emplace_back(robot_address(args), srf_engine::net::token_argument(args));
+  const auto known = add_keys(args, options.network);
+  const auto robot = robot_address(args);
+  options.network.servers.emplace_back(robot, server_key(args, known, robot));
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
-  add_app_tokens(args, options.network);
   return options;
 }
 
-void add_app_tokens(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network) {
-  for (const auto& entry : split_commas(args.get("--app-token-file", std::string()))) {
-    const auto mark = entry.find('=');
-    if (mark == std::string::npos) throw std::invalid_argument("--app-token-file 은 App=파일 로 준다 (쉼표로 여럿): --app-token-file pak=secrets/pak.token");
-    network.add_app(entry.substr(0, mark), srf_engine::net::read_token_file(entry.substr(mark + 1)));
+std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network) {
+  network.secret_key = srf_engine::net::key_argument(args);
+  for (const auto& entry : args.values("--app-key")) {
+    const auto mark = entry.find("=srf-");  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
+    if (mark == std::string::npos) throw std::invalid_argument("--app-key 는 App=공개키 로 준다 (여럿이면 되풀이): --app-key pak=srf-key:…");
+    network.add_app(entry.substr(0, mark), entry.substr(mark + 1));
   }
+  if (const auto key = args.value("--server-key")) (void)srf_engine::net::parse_public_key(*key, "--server-key");
+  const auto path = args.value("--config");
+  const auto config = path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig();
+  config.add_tool_network(network, false, args.value("--server-key") ? std::optional<bool>(true) : std::nullopt);  // 붙기만 하는 명령: 준 열쇠가 있으면 보안 켬, 하나도 없으면 끔
+  network.clients.clear();  // 그 파일의 App 이 받는 것이지 이 명령이 받는 것이 아니다
+  network.trust_known_apps = true;
+  return std::exchange(network.servers, {});
+}
+
+std::string server_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address) {
+  if (const auto given = args.value("--server-key")) return *given;
+  for (const auto& server : known)
+    if (server.address == address) return server.public_key;
+  return {};
 }
 
 bool wait_connected(srf_engine::Context& context, const std::string& robot, double seconds) {
@@ -88,7 +89,7 @@ bool wait_connected(srf_engine::Context& context, const std::string& robot, doub
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
-  std::fprintf(stderr, "srf: 로봇 %s에 연결하지 못했다 (로봇 앱이 --port로 대기 중인지, 토큰이 있는 로봇이면 --token-file 을 확인)\n", robot.c_str());
+  std::fprintf(stderr, "srf: 로봇 %s에 연결하지 못했다 (로봇 앱이 --port로 대기 중인지, 보안을 켠 로봇이면 --key-file 과 --server-key 를 줬는지 확인. 까닭은 위의 로그에)\n", robot.c_str());
   return false;
 }
 

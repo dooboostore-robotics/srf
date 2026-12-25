@@ -1,4 +1,6 @@
 #include "../common.hpp"
+#include "srf_engine/app_config.hpp"
+#include "srf_engine/net/keys.hpp"
 
 namespace srf::cli {
 
@@ -16,13 +18,14 @@ int run_router(const srf_engine::Args& args) {
   options.name = options.network.name = args.get("--name", "router");
   options.network.host = args.get("--host", "0.0.0.0");
   options.network.port = static_cast<std::uint16_t>(args.get("--port", 9000));
-  options.network.token = srf_engine::net::token_argument(args);
   options.network.relay = true;
-  const auto filter = args.value("--relay-filter");
-  if ((filter && split_apps(*filter).empty()) || (!filter && args.flag("--relay-filter"))) {
+  options.network.secret_key = srf_engine::net::key_argument(args);
+  const auto path = args.value("--config");
+  (path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig()).add_network(options.network, srf_engine::net::security_argument(args));  // 붙어도 되는 App 의 목록 (network.clients)
+  options.network.relay_filter = args.values("--relay-filter");
+  if (options.network.relay_filter.empty() && args.flag("--relay-filter")) {
     throw std::invalid_argument("--relay-filter 의 값이 비었다 — '#id' 로 시작하는 글은 셸이 주석으로 읽는다. 따옴표로 감싼다: --relay-filter '#e2a643'");
   }
-  options.network.relay_filter = split_apps(filter.value_or(""));
   if (const auto unknown = args.unknown(); !unknown.empty()) throw std::invalid_argument("모르는 옵션: " + joined(unknown));
   if (!args.positional().empty()) throw std::invalid_argument("모르는 인자: " + joined(args.positional()));
 
@@ -57,7 +60,7 @@ struct Runnable {
   int (*run)(const srf_engine::Args&);
 };
 constexpr Runnable kApps[] = {
-    {"router", "[--name N] [--port P] [--host H] [--token-file FILE] [--relay-filter a,'/b.*/']   붙은 App 들을 이어 준다 (중계 서버)", run_router},
+    {"router", "[--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...   붙은 App 들을 이어 준다 (중계 서버)", run_router},
 };
 
 }  // namespace

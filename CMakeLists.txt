@@ -90,7 +90,9 @@ if(SRF_BUILD_TOOLS)
     src/cli/app/info.cpp
     src/cli/app/graph.cpp
     src/cli/app/run.cpp
+    src/cli/app/server.cpp
     src/cli/service/call.cpp
+    src/cli/key/key.cpp
     src/cli/param/param.cpp)
   set_target_properties(srf_cli PROPERTIES OUTPUT_NAME srf)
   target_include_directories(srf_cli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/cli)

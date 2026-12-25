@@ -11,9 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Who sent a message: `srf topic info -v` and `srf app info` show each node's class, `srf topic echo -i` (`--include-message-info`, as in ROS 2) prints App, node and class before each message, and recordings keep them per channel (`srf bag info -v`). Older recordings still read.
 - `srf param list | get | set`: parameters of a node, with the words of `ros2 param`; also switches topics off and on (`enable_<topic>`).
-- `srf app list | info | graph`: the Apps on the network and behind them, with or without `--robot`. Apps are chosen with `name`, `name#id` or `'#id'`.
+- `srf app list | info | graph`: the Apps on the network and behind them, with or without `--robot`. Apps are chosen with `name`, `name#id`, `'#id'` or `'/regex/'`; options that take Apps (`--app`, `--relay-filter`, `--app-key`) are repeated for several, commas do not split.
+- `srf app server add | move | remove`: change the servers a running App connects to.
 - `srf app run router`: an App that only joins other Apps, with `--relay-filter` to keep robots from reaching each other (names or regular expressions, `'/robot.*/'`).
-- `--app-token-file APP=FILE,...`: tokens of Apps with a token that are reached through another App.
+- `srf key new FILE`, `srf key show FILE`: a key pair per machine. `--key-file`, `--server-key`, `--app-key APP=KEY` or `--config APP_YAML` for robots that accept only listed Apps, and `srf app run router --config APP_YAML` for a router that does.
 - `srf topic relay` refuses to close a loop with relays that are already running.
 - `srf topic info [-v] TOPIC`: type, publisher and subscription count; with `-v` each one's node, App, QoS and, for subscriptions, what it received and dropped (`ros2 topic info -v`).
 - Recordings keep a topic's QoS `lifespan` and `deadline`, and `srf bag play` publishes with them.
@@ -26,7 +27,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- `--token` and `SRF_TOKEN` are gone (other users can read them): use `--token-file FILE`.
+- Tokens are gone (`--token`, `--token-file`, `--app-token-file`, `SRF_TOKEN`): each App has a key pair. The old options are errors.
 - Recording everything (`srf bag record -a`, or `Recorder` with no topic list) leaves out the robot terminal's `system/terminal/*`, which can carry typed passwords. Name them to record them.
 - `srf topic echo` prints the contents of every message type as YAML with `---` after each message (`ros2 topic echo`), not only `rosout` and String. Arrays longer than 128 are cut and show their length, image and point cloud bytes show only their size. New options: `--once`, `--field a.b`, `--full-length`.
 - `srf discover` and `srf graph` are gone: use `srf app list` and `srf app graph`.

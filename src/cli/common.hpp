@@ -32,11 +32,12 @@ extern std::atomic<bool> g_stop;  // Ctrl+C
 inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-i", "--include-message-info", "-v", "--verbose", "-h", "--help"};
 std::string robot_address(const srf_engine::Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
-std::vector<std::string> split_apps(const std::string& text);  // split_commas 와 같되 /regex/ 안의 쉼표에서는 나누지 않는다 (--relay-filter)
-// 로봇에 붙는 Context 설정. --token-file 은 그 로봇의 토큰.
+// 로봇에 붙는 Context 설정 (열쇠까지).
 srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name);
-// --app-token-file App=파일,...: 바로 붙지 않는 (다른 App 을 거쳐 닿는) App 들의 토큰
-void add_app_tokens(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network);
+// 이 명령의 비밀키 (--key-file) 와 다른 App 을 거쳐 닿는 App 들의 공개키 (--app-key App=공개키, 여럿이면 되풀이). --config app.yaml 의 network 절이 나머지를 채운다 (encrypt 도).
+//   돌려주는 것: 그 절에 적힌 서버들 (붙지는 않는다 — server_key 가 주소로 공개키를 찾는 데)
+std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network);
+std::string server_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address);  // --server-key, 없으면 known, 모르면 ""
 bool wait_connected(srf_engine::Context& context, const std::string& robot, double seconds = 5.0);
 std::map<std::string, std::string> remote_topics(srf_engine::Context& context);  // 토픽 → 타입 (최신으로 다시 요청)
 const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic);  // 원격 토픽의 코덱
@@ -65,7 +66,9 @@ int topic_info(const srf_engine::Args& args);
 int app_list(const srf_engine::Args& args);
 int app_info(const srf_engine::Args& args);
 int app_graph(const srf_engine::Args& args);
+int app_server(const srf_engine::Args& args);
 int app_run(const std::string& name, const srf_engine::Args& args);  // args: 이름 뒤의 것
 int service_call(const srf_engine::Args& args);
+int key(const srf_engine::Args& args, const std::string& command);  // new · show
 
 }  // namespace srf::cli

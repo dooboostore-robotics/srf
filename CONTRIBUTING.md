@@ -27,9 +27,10 @@ git clone https://github.com/dooboostore-robotics/srf.git
 cd srf
 ```
 
-When srf is the top-level project it also builds [srf-viz](https://github.com/dooboostore-robotics/srf-viz) and
+When srf is the top-level project it also builds [srf-nav](https://github.com/dooboostore-robotics/srf-nav),
+[srf-manipulation](https://github.com/dooboostore-robotics/srf-manipulation), [srf-viz](https://github.com/dooboostore-robotics/srf-viz) and
 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator) if they are checked out next to it
-(`../srf-viz`, `../srf-simulator`; override with `-DSRF_VIZ_DIR=` / `-DSRF_SIMULATOR_DIR=`).
+(`../srf-nav` and so on; override with `-DSRF_NAV_DIR=`, `-DSRF_MANIPULATION_DIR=`, `-DSRF_VIZ_DIR=`, `-DSRF_SIMULATOR_DIR=`).
 
 ## Building and running the tests
 
@@ -41,7 +42,7 @@ cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-The bag tests are `srf_bag_tests`. To check for data races or memory errors, configure a separate build directory
+The tests are in `srf_bag_tests`: recording and replay, and the `topic echo` and `param` commands. To check for data races or memory errors, configure a separate build directory
 with `-DSRF_SANITIZE=thread` (or `address`, `undefined`).
 
 Tests use srf-engine's small test framework (`tests/test_framework.hpp` in srf-engine): write a test with

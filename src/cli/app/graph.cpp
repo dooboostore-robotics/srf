@@ -35,13 +35,13 @@ int app_graph(const srf_engine::Args& args) {
   std::snprintf(self, sizeof(self), "%016llx", static_cast<unsigned long long>(found.app->context().id()));
 
   std::printf("App %zu개\n", apps.size());
-  std::printf("  %-40s %-7s %-6s %s\n", "app", "listen", "token", "servers");
+  std::printf("  %-40s %-7s %-6s %s\n", "app", "listen", "keys", "servers");
   for (const auto& entry : apps) {
     std::vector<std::string> servers;
     for (const auto& server : entry["servers"].as_array()) servers.push_back(server.as_string());
     const auto listen = entry["listen"].as_int();
     std::printf("  %-40s %-7s %-6s %s\n", label[entry["id"].as_string()].c_str(),
-                listen ? std::to_string(listen).c_str() : "-", entry["token"].as_bool() ? "yes" : "-", join(servers).c_str());
+                listen ? std::to_string(listen).c_str() : "-", entry["authenticated"].as_bool() ? "yes" : "-", join(servers).c_str());
   }
 
   // 트리: 받은 쪽 (서버) 이 부모, 붙인 쪽 (클라이언트) 이 자식. 아무 데도 안 붙은 App 이 뿌리.

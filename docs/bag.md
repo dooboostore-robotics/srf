@@ -1,3 +1,5 @@
+English · [한국어](bag_KO.md)
+
 # srf bag — Record · Replay · Analyze
 
 Capture the topics flowing on a robot to a file, play them back, and inspect them. Files use the open **MCAP** standard, so tools like the `mcap` CLI or Foxglove can open them too.
@@ -10,7 +12,7 @@ srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # replay
 
 No changes to robot code are needed. The robot app only has to listen with PeerNetwork (`--port 9000`).
 
-> The other `srf` subcommands (`topic`, `service`, `discover`) and the common options are in [srf-cli.md](srf-cli.md).
+> The other `srf` subcommands (`topic`, `param`, `service`, `app`) and the common options are in [srf-cli.md](srf-cli.md). Threads and the course of a recording: [architecture](architecture.md).
 
 ```mermaid
 flowchart LR
@@ -41,7 +43,7 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf (jus
 
 ```
 include/srf/bag/  src/bag/   srf::bag library — MCAP, Recorder, Player (apps link it to record/replay in-process)
-src/cli/bag/                 `srf bag` subcommands — record play info export report summary
+src/cli/bag/                 `srf bag` subcommands — record play info export report (summary.*: what info and report share)
 tests/test_bag.cpp
 ```
 
@@ -53,7 +55,7 @@ tests/test_bag.cpp
 | `srf bag record scan odom tf -o FILE` | Only the selected topics |
 | `--duration 10m` | Record for a fixed time (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
-| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning |
+| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning (latched messages in the skipped part are not published either) |
 | `--remap old:=new,old2:=new2` | Publish recorded topics under other names (`--topics` still takes the names in the file) |
 | `--compress` | Compress with zstd chunks (when this build has libzstd) |
 | `--max-size 500M`, `--max-duration 10m` | Split files: `run1_0.mcap`, `run1_1.mcap` … The most recent latched messages (`map`, `tf_static`) are rewritten at the start of each new file, so any single file can be replayed on its own |
@@ -64,7 +66,7 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format foxglove -o fg.mcap` | MCAP with JSON messages — for plotting in Foxglove |
 | `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
-Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--token-file FILE` (the robot's token). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
+Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for a robot that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
 ## Using it with ROS 2 — `srf_bag_to_ros2`
 
@@ -119,6 +121,7 @@ srf_engine::App app(create_nodes, options, srf_engine::extensions(std::make_uniq
 target_link_libraries(my_robot PRIVATE srf_engine::srf_engine srf::bag)
 ```
 
+- Other options: `compress`, `max_bytes` and `max_duration` (seconds) to split files, `max_queue` (100000 messages), `quiet`.
 - It starts before the nodes, so `map`, `tf_static` and `robot_description` published while nodes are being created are captured too.
 - The publishing thread only pushes the message pointer (`shared_ptr<const T>`) onto a queue. Copying, encoding and file writes happen on the writer thread.
 - If writing fails (disk full, etc.), only recording stops: an error is logged and the robot app keeps running. Failures while closing the file are logged, not thrown.
@@ -141,6 +144,8 @@ srf_engine::App app(make_slam_nodes, sim_time_options, srf_engine::extensions(st
 p->wait_finished();
 ```
 
+Other options: `rate`, `start_offset`, `loop`, `remap`, `paths` (split files on one timeline), `start_when` (wait until this returns true), `quiet`.
+
 Node code stays the same; it receives recorded data instead of live sensors. With the inline executor and simulated time, every run executes in the same order with the same result, faster than real time.
 
 ## File format
@@ -156,9 +161,17 @@ Node code stays the same; it receives recorded data instead of live sensors. Wit
 Recording, replay and networking only handle types in the topic codec table (built in: sensors, TF, odom, maps, paths, logs, parameter events, etc.). Register your own type once:
 
 ```cpp
+#include <string>
+
+#include "srf_engine/net/topic_codec.hpp"
+
 struct BatteryState { double voltage = 0; double percent = 0; };
 SRF_MESSAGE_NAME(BatteryState, "my_robot/BatteryState")   // global scope
+```
 
+and inside a function, for example at the start of `main()`:
+
+```cpp
 srf_engine::net::register_topic_type<BatteryState>(
     64,  // transport ID: one of 64–255 (must match across peers; 1–63 are reserved by SRF)
     [](srf_engine::net::RpcWriter& w, const BatteryState& m) { w.f64(m.voltage); w.f64(m.percent); },
@@ -190,5 +203,5 @@ measured with `intra.publish_deliver_recording` in srf-engine's `srf_perf` (that
 
 - [`include/srf/bag/`](../include/srf/bag/) — `mcap.hpp`, `recorder.hpp`, `player.hpp`
 - [`src/bag/`](../src/bag/) — implementation
-- [`src/cli/bag/`](../src/cli/bag/) (`record`, `play`, `info`, `export`, `report`, `summary`) — `srf bag` subcommands
+- [`src/cli/bag/`](../src/cli/bag/) (`record`, `play`, `info`, `export`, `report`) — `srf bag` subcommands; `summary` is what `info` and `report` share
 - [`tests/test_bag.cpp`](../tests/test_bag.cpp)

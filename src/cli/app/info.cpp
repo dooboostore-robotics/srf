@@ -76,21 +76,20 @@ void print_app(const FoundApp& app, std::uint64_t self) {
 
 // srf app info APP — App 하나 (같은 이름이 여럿이면 모두). APP = "이름" · "이름#id" · "#id"
 int app_info(const srf_engine::Args& args) {
-  if (args.positional().size() != 1) {
-    std::fprintf(stderr, "usage: srf app info APP [--robot HOST:PORT]   APP = 이름 · 이름#id · '#id' ('#' 으로 시작하면 셸이 주석으로 읽으니 따옴표로 감싼다)\n");
+  if (args.positional().empty()) {
+    std::fprintf(stderr, "usage: srf app info APP... [--robot HOST:PORT]   APP = 이름 · 이름#id · '#id' · '/regex/' (셸이 읽는 글자가 있으니 따옴표로 감싼다)\n");
     return 2;
   }
-  const auto wanted = srf_engine::net::parse_app(args.positional()[0]);
+  const auto wanted = srf_engine::net::AppFilter(args.positional());
   const auto found = collect_apps(args, "srf_app");
   int shown = 0;
   for (const auto& app : found.apps) {
-    const srf_engine::net::AppFilter by_id{wanted.id, {}, wanted.id_digits};
-    if (!by_id.matches(app.id) || (!wanted.name.empty() && app.name != wanted.name)) continue;
+    if (!wanted.matches(app.id, app.name)) continue;
     if (shown++) std::printf("\n");
     print_app(app, found.app ? found.app->context().id() : 0);
   }
   if (shown == 0) {
-    std::fprintf(stderr, "srf: '%s' 인 App 이 없다 (srf app list 로 확인 — id 는 App 을 다시 켜면 바뀐다)\n", args.positional()[0].c_str());
+    std::fprintf(stderr, "srf: '%s' 인 App 이 없다 (srf app list 로 확인 — id 는 App 을 다시 켜면 바뀐다)\n", srf_engine::net::to_string(wanted).c_str());
     return 1;
   }
   return 0;
