@@ -92,6 +92,7 @@ Space pause · → next · ↑↓ rate · Ctrl+C quit
 | ↑ ↓ | `rosbag2_player/set_rate`, `get_rate` | 배속 ±0.1 |
 | | `rosbag2_player/seek` | 녹화된 시각(초)으로 옮긴다. 그때까지의 마지막 latched 값을 먼저 낸다. 멈춰 있으면 다른 토픽의 마지막 값도 하나씩 내서 화면이 그 순간을 보여 준다 |
 
+- 붙어 있는 로봇의 E-STOP을 사람이 누르면(`hardware/e_stop` 이 true) 재생이 멈춘다. 풀어도 멈춘 채로 있으니, 이어서 재생하려면 Space를 누른다.
 - 이름은 ROS 2의 `rosbag2_player`와 같다. 타입은 `srf/bag/rosbag2_interfaces.hpp`에 있다(헤더만 쓰면 되고, 다른 프로세스에서 부르는 쪽은 `register_codecs()`를 한 번 부른다).
 - 상태는 latched 토픽 `rosbag2_player/status`로 바뀔 때마다, 그리고 1초마다 나온다(JSON이 든 String: `state`, `time`, `start`, `end`, `rate`, `delay_left`, `loop`, `loops`, `played`). ROS 2에는 이런 토픽이 없다.
 - **옮길 때와 `--start-offset`으로 건너뛸 때 명령은 내지 않는다.** 녹화 안에서 자리를 옮긴 것만으로 로봇이 움직이지 않는다. 타입이 Twist이거나, 이름의 낱말(`/`와 `_`로 나눈 것)에 `cmd`, `command`, `goal`, `target`, `setpoint`, `trajectory`, `teleop`, `jog`, `limit`, `initialpose`, `play`, `terminal`이 있으면 명령으로 본다. `status`로 끝나는 이름은 아니다(`srf::bag::is_command`). 이어서 재생할 때와 →로 하나씩 낼 때는 명령도 나간다.

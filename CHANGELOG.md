@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `srf bag export` and `srf bag report` never write over a recording: an `-o` that is an existing `.mcap` file is refused.
 - `srf bag record` and the `Recorder` inside an app never write over a file: a name that exists is refused, also a recording that was cut off, and with split files any `run1_N.mcap`.
 - `srf bag export` and `srf bag report` fail when the disk is full. They said "exported" and ended with 0.
+- `srf bag play` pauses when the E-STOP of a connected robot is pressed (`hardware/e_stop`). A person resumes it.
 - The help, notices and errors of `srf` in English or Korean, by the language of the system or `--lang en|ko`.
 - `srf bag play`: pause, step, rate and seek with keys (Space, →, ↑ ↓) and with the services of ROS 2's `rosbag2_player`; `--delay`, `--start-paused`, `--playback-duration`; the state on the latched topic `rosbag2_player/status`.
 - `srf bag play real/=a.mcap sim/=b.mcap`: recordings side by side, each under its own topic name.

@@ -737,6 +737,38 @@ SRF_TEST(bag_play_as_server_reaches_an_app_that_joins_late) {
   std::filesystem::remove(options.path);
 }
 
+// 붙은 로봇의 E-STOP 을 누르면 재생이 멈추고, 풀어도 저절로 이어지지 않는다. 녹화에 든 hardware/e_stop (자기가 낸 것) 에는 멈추지 않는다
+SRF_TEST(bag_play_pauses_when_a_robot_e_stop_is_pressed) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("e_stop.mcap");
+  srf_engine::Context::Options server;
+  server.network.host = "127.0.0.1";
+  server.network.security = false;
+  server.network.announce = false;
+  Playing playing(options, server);
+  playing.app->context().topics().publish("hardware/e_stop", srf_engine::msgs::Bool{true}, srf_engine::QOS_LATCHED);
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(!playing.player->is_paused());
+  srf_engine::Context::Options client;
+  client.name = "robot";
+  client.network.security = false;
+  client.network.add_server("127.0.0.1", playing.app->context().peer_network()->port());
+  srf_engine::App robot(nullptr, client);
+  robot.context().topics().publish("hardware/e_stop", srf_engine::msgs::Bool{false}, srf_engine::QOS_LATCHED);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(!playing.player->is_paused());
+  robot.context().topics().publish("hardware/e_stop", srf_engine::msgs::Bool{true}, srf_engine::QOS_LATCHED);
+  CHECK(eventually([&] { return playing.player->is_paused(); }));
+  robot.context().topics().publish("hardware/e_stop", srf_engine::msgs::Bool{false}, srf_engine::QOS_LATCHED);
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(playing.player->is_paused());
+  playing.player->resume();
+  std::this_thread::sleep_for(std::chrono::milliseconds(200));
+  CHECK(!playing.player->is_paused());
+  robot.shutdown();
+  std::filesystem::remove(options.path);
+}
+
 SRF_TEST(cli_status_line_text) {
   using namespace srf::cli;
   CHECK_EQ(std::string("00:42"), clock_text(42.9));

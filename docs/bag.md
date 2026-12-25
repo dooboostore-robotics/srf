@@ -92,6 +92,7 @@ Space pause · → next · ↑↓ rate · Ctrl+C quit
 | ↑ ↓ | `rosbag2_player/set_rate`, `get_rate` | Rate ±0.1 |
 | | `rosbag2_player/seek` | Go to a recorded time (seconds). The last latched values up to that time are published first; while paused, also the last value of every other topic, so the screen shows that moment |
 
+- When a person presses the E-STOP of a connected robot (`hardware/e_stop` turns true), the player pauses. It stays paused after the reset: press Space to go on.
 - The names are those of ROS 2's `rosbag2_player`. The types are in `srf/bag/rosbag2_interfaces.hpp` (header only; a caller in another process calls `register_codecs()` once).
 - The state is the latched topic `rosbag2_player/status` (a String with JSON: `state`, `time`, `start`, `end`, `rate`, `delay_left`, `loop`, `loops`, `played`), on every change and once a second. ROS 2 has no such topic.
 - **Commands are not published by a seek or by `--start-offset`**, so moving in the recording never moves a robot. A topic counts as a command when its type is Twist, or when a word of its name (split at `/` and `_`) is `cmd`, `command`, `goal`, `target`, `setpoint`, `trajectory`, `teleop`, `jog`, `limit`, `initialpose`, `play` or `terminal`, unless the name ends in `status` (`srf::bag::is_command`). Playing on and → do publish them.

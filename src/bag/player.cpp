@@ -13,6 +13,7 @@
 #include "srf/bag/rosbag2_interfaces.hpp"
 #include "srf_engine/context.hpp"
 #include "srf_engine/log/log.hpp"
+#include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/time/time.hpp"
 
@@ -206,6 +207,14 @@ void Player::start(srf_engine::Context& context) {
   }
   std::sort(topics_.begin(), topics_.end(), [](const Topic& a, const Topic& b) { return a.name < b.name; });
   anchor_time_ = std::min(start_ + options_.start_offset, end_);
+
+  // 누가 로봇의 E-STOP 을 누르면 재생도 멈춘다. 풀려도 저절로 이어지지 않는다 (사람이 resume). 녹화에 든 hardware/e_stop 은 이 App 이 낸 것이라 듣지 않는다
+  e_stop_line_ = std::make_shared<srf_engine::Strand>(context.executor());
+  e_stop_ = context.topics().subscribe<srf_engine::msgs::Bool>("hardware/e_stop", [this](const srf_engine::msgs::Bool& on) {
+    if (!on.data || !srf_engine::net::message_origin().remote() || is_paused()) return;
+    pause();
+    system_log(srf_engine::LogLevel::Warn, "srf.bag", "bag: paused, the E-STOP of %s is on", srf_engine::net::message_origin().name.c_str());
+  }, srf_engine::QOS_LATCHED, e_stop_line_);
 
   namespace msgs = rosbag2_interfaces;
   msgs::register_codecs();
@@ -508,6 +517,8 @@ bool Player::wait_finished(double timeout_seconds) {
 }
 
 void Player::shutdown() {
+  e_stop_.cancel();
+  while (e_stop_line_ && !e_stop_line_->wait_running(2.0)) {}  // cancel() does not wait, and the callback uses this
   {
     std::lock_guard<std::mutex> lock(mutex_);
     stopping_.store(true);

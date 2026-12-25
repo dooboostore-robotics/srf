@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -16,6 +17,7 @@
 #include "srf_engine/extension.hpp"
 #include "srf_engine/service.hpp"
 #include "srf_engine/time/time.hpp"
+#include "srf_engine/topic.hpp"
 
 namespace srf::bag {
 
@@ -115,6 +117,8 @@ class Player final : public srf_engine::Extension {
   double start_ = 0.0, end_ = 0.0;
   srf_engine::Context* context_ = nullptr;
   srf_engine::SimulatedTimeSource* clock_ = nullptr;  // drive_clock 일 때만
+  std::shared_ptr<srf_engine::Strand> e_stop_line_;  // shutdown() waits here for a running callback
+  srf_engine::Subscription<srf_engine::msgs::Bool> e_stop_;
   std::vector<srf_engine::ServiceServer> services_;
   std::thread thread_;
   std::atomic<bool> stopping_{false};
