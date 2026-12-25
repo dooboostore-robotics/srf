@@ -23,13 +23,13 @@ std::string server_address(const srf_engine::Args& args) {
   }
   const auto found = srf_engine::net::discover(2.0);
   if (found.size() == 1) {
-    std::fprintf(stderr, "srf: 찾음 %s (%s:%u)\n", found[0].name.c_str(), found[0].host.c_str(),
+    std::fprintf(stderr, tr("Found %s (%s:%u)\n"), found[0].name.c_str(), found[0].host.c_str(),
                  static_cast<unsigned>(found[0].port));
     discovered = found[0].host + ":" + std::to_string(found[0].port);
     return discovered;
   }
-  std::string message = found.empty() ? "알림을 보내는 SRF 앱을 찾지 못했다 (같은 네트워크인지, 로봇 앱이 --port로 대기 중인지 확인)"
-                                      : "여러 대를 찾았다 — --server HOST:PORT로 고르라:";
+  std::string message = found.empty() ? tr("No app found. Check that it runs with --port and is on the same network.")
+                                      : tr("Found more than one app. Choose with --server HOST:PORT:");
   for (const auto& peer : found) {
     message += "\n  " + peer.name + "  " + peer.host + ":" + std::to_string(peer.port);
   }
@@ -63,7 +63,7 @@ std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, 
   network.secret_key = srf_engine::net::key_argument(args);
   for (const auto& entry : args.values("--app-key")) {
     const auto mark = entry.find("=srf-");  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
-    if (mark == std::string::npos) throw std::invalid_argument("--app-key 는 App=공개키 로 준다 (여럿이면 되풀이): --app-key pak=srf-key:…");
+    if (mark == std::string::npos) throw std::invalid_argument(tr("--app-key takes APP=PUBLIC_KEY, repeated for several: --app-key pak=srf-key:…"));
     network.add_app(entry.substr(0, mark), entry.substr(mark + 1));
   }
   if (const auto key = args.value("--server-key")) (void)srf_engine::net::parse_public_key(*key, "--server-key");
@@ -95,7 +95,7 @@ bool wait_connected(srf_engine::Context& context, const std::string& robot, doub
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
-  std::fprintf(stderr, "srf: 로봇 %s에 연결하지 못했다 (로봇 앱이 --port로 대기 중인지, 보안을 켠 로봇이면 --key-file 과 --server-key 를 줬는지 확인. 까닭은 위의 로그에)\n", robot.c_str());
+  std::fprintf(stderr, tr("Cannot connect to %s. Check that the app runs with --port there. If its security is on, give --key-file and --server-key. The log above says why.\n"), robot.c_str());
   return false;
 }
 
@@ -111,12 +111,12 @@ const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const st
     if (const auto found = topics.find(topic); found != topics.end()) {
       const auto* codec = srf_engine::net::find_topic_type(found->second);
       if (codec == nullptr) {
-        std::fprintf(stderr, "srf: '%s'(%s)는 원격으로 받을 수 없는 타입이다\n", topic.c_str(), found->second.c_str());
+        std::fprintf(stderr, tr("%s: this program does not know the type %s\n"), topic.c_str(), found->second.c_str());
       }
       return codec;
     }
   }
-  std::fprintf(stderr, "srf: 로봇에 '%s' 토픽이 없다 (srf topic list로 확인)\n", topic.c_str());
+  std::fprintf(stderr, tr("No such topic: %s. See srf topic list.\n"), topic.c_str());
   return nullptr;
 }
 

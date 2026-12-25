@@ -9,6 +9,8 @@
 #include <zstd.h>
 #endif
 
+#include "srf_engine/util/i18n.hpp"
+
 namespace srf::bag {
 
 namespace {
@@ -123,11 +125,11 @@ bool zstd_available() {
 Writer::Writer(const std::string& path, Compression compression, std::size_t chunk_size)
     : compression_(compression), chunk_size_(chunk_size) {
   if (compression_ == Compression::Zstd && !zstd_available()) {
-    throw std::runtime_error("bag: 이 빌드에는 zstd가 없다 (libzstd를 설치하고 다시 빌드)");
+    throw srf_engine::i18n::Error("bag: this build has no zstd. Install libzstd and build again.");
   }
   file_ = std::fopen(path.c_str(), "wb");
   if (file_ == nullptr) {
-    throw std::runtime_error("bag: 파일을 열 수 없다: " + path);
+    throw srf_engine::i18n::Error("bag: cannot open the file: %s", path.c_str());
   }
   std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);  // 1 MiB 버퍼: 작은 메시지를 모아 쓴다
   raw(kMagic, sizeof(kMagic));
@@ -146,7 +148,7 @@ Writer::~Writer() {
 
 void Writer::raw(const void* data, std::size_t size) {
   if (std::fwrite(data, 1, size, file_) != size) {
-    throw std::runtime_error("bag: 파일 쓰기 실패");
+    throw srf_engine::i18n::Error("bag: cannot write to the file");
   }
   offset_ += size;
 }
@@ -184,7 +186,7 @@ void Writer::flush_chunk() {
   std::vector<std::uint8_t> compressed(ZSTD_compressBound(chunk_.size()));
   const std::size_t size = ZSTD_compress(compressed.data(), compressed.size(), chunk_.data(), chunk_.size(), 3);
   if (ZSTD_isError(size)) {
-    throw std::runtime_error(std::string("bag: zstd 압축 실패: ") + ZSTD_getErrorName(size));
+    throw srf_engine::i18n::Error("bag: zstd cannot compress: %s", ZSTD_getErrorName(size));
   }
   compressed.resize(size);
 #else
@@ -321,7 +323,7 @@ void Writer::close() {
 
 Reader::Reader(const std::string& path) : file_(std::fopen(path.c_str(), "rb")) {
   if (file_ == nullptr) {
-    throw std::runtime_error("bag: 파일을 열 수 없다: " + path);
+    throw srf_engine::i18n::Error("bag: cannot open the file: %s", path.c_str());
   }
   std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);
   rewind();
@@ -339,7 +341,7 @@ void Reader::rewind() {
   std::fseek(file_, 0, SEEK_SET);
   std::uint8_t magic[8];
   if (std::fread(magic, 1, sizeof(magic), file_) != sizeof(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0) {
-    throw std::runtime_error("bag: MCAP 파일이 아니다");
+    throw srf_engine::i18n::Error("bag: not an MCAP file");
   }
 }
 

@@ -43,13 +43,13 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
         }
       }
       if (peer.version != srf_engine::net::kPeerProtocolVersion) {
-        app.problem = "규격이 다르다 (v" + std::to_string(peer.version) + ", 이 srf 는 v" + std::to_string(srf_engine::net::kPeerProtocolVersion) + ")";
+        app.problem = text("another protocol: v%d, this srf has v%d", static_cast<int>(peer.version), static_cast<int>(srf_engine::net::kPeerProtocolVersion));
       } else if (peer.auth && (key.empty() || options.network.secret_key.empty())) {
-        app.problem = std::string("그 App 은 보안이 켜져 있다: ") + (key.empty() ? "그 App 의 공개키 (--server-key · --config)" : "내 열쇠 (--key-file · --config)") + " 를 준다";
+        app.problem = key.empty() ? tr("its security is on: give its public key (--server-key or --config)") : tr("its security is on: give your key (--key-file or --config)");
       } else if (peer.auth != options.network.security_on()) {
-        app.problem = peer.auth ? "그 App 은 보안이 켜져 있는데 이쪽은 꺼져 있다 (--config 의 network.security)" : "그 App 은 보안이 꺼져 있다: 열쇠를 주지 않아야 붙는다 (저절로 낮추지 않는다)";
+        app.problem = peer.auth ? tr("its security is on but it is off here (network.security in --config)") : tr("its security is off: give no keys to connect");
       } else {
-        app.problem = peer.auth ? "붙지 못했다 (키가 다르거나 그 App 의 목록에 없다)" : "붙지 못했다";  // 붙으면 지운다
+        app.problem = peer.auth ? tr("cannot connect: another key, or not in its list") : tr("cannot connect");  // 붙으면 지운다
         options.network.servers.emplace_back(app.address, key);
       }
       if (app.id == 0) out.apps.push_back(std::move(app));  // id 를 안 알리는 옛 규격: 붙지 못한다
@@ -71,7 +71,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   if (direct.empty() && robot != "auto") {
     FoundApp app;
     app.address = robot;
-    app.problem = "붙지 못했다 (App 이 그 주소에서 기다리는지, 키 · 규격이 맞는지 확인)";
+    app.problem = tr("cannot connect. Check the address, the keys and the protocol.");
     out.apps.push_back(std::move(app));
     return out;
   }
@@ -94,14 +94,14 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
     }
     try {
       auto info = srf_engine::Json::parse(answer.get());
-      if (!info) throw std::runtime_error("알아볼 수 없는 답");
+      if (!info) throw std::runtime_error(tr("the answer cannot be read"));
       app.info = std::move(*info);
       app.name = app.info["app"].as_string();
       app.protocol = static_cast<int>(app.info["protocol"].as_int());
       app.listed_only = app.info["authenticated"].as_bool();
       app.problem.clear();
     } catch (const std::exception& error) {
-      app.problem = std::string("답이 없다: ") + error.what();
+      app.problem = text("no answer: %s", srf_engine::i18n::local_message(error).c_str());
     }
   }
 

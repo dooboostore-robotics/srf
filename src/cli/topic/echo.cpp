@@ -49,7 +49,7 @@ std::string echo_text(const srf_engine::net::TopicType& type, const void* messag
   std::stringstream path(field);
   for (std::string key; std::getline(path, key, '.');) {
     if (!value->contains(key)) {
-      throw std::runtime_error("'" + std::string(type.name) + "'에 '" + field + "' 필드가 없다");
+      throw srf_engine::i18n::Error("%s has no field %s", std::string(type.name).c_str(), field.c_str());
     }
     value = &std::as_const(*value)[key];
   }
@@ -104,7 +104,7 @@ int topic_echo(const srf_engine::Args& args) {
       try {
         std::printf("%s---\n", echo_text(*codec, message, field, full_length).c_str());
       } catch (const std::exception& error) {
-        std::fprintf(stderr, "srf: %s\n", error.what());
+        std::fprintf(stderr, "srf: %s\n", srf_engine::i18n::local_message(error).c_str());
         failed = true;
         g_stop = true;
       }

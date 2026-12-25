@@ -9,7 +9,7 @@ int service_call(const srf_engine::Args& args) {
   const auto positional = args.positional();
   if (positional.empty()) {
     std::fprintf(stderr, "usage: srf service call NAME [TEXT] [--timeout SEC] [--server HOST:PORT]\n"
-                         "  요청·응답이 String 인 서비스 (예: srf service call prompt/submit \"캔 넣어\")\n");
+                         "%s", tr("  For services whose request and answer are String: srf service call prompt/submit \"pick up the can\"\n"));
     return 2;
   }
   const std::string robot = server_address(args);
@@ -26,7 +26,7 @@ int service_call(const srf_engine::Args& args) {
     std::printf("%s\n", response.data.c_str());
     return 0;
   } catch (const std::exception& error) {
-    std::fprintf(stderr, "srf: %s 호출 실패: %s\n", name.c_str(), error.what());
+    std::fprintf(stderr, tr("Calling %s failed: %s\n"), name.c_str(), srf_engine::i18n::local_message(error).c_str());
     return 1;
   }
 }

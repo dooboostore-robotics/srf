@@ -31,7 +31,7 @@ void Recorder::start(srf_engine::Context& context) {
     try {
       run();
     } catch (const std::exception& error) {  // 디스크가 찼다 등: 녹화만 멈춘다 (스레드 밖으로 던지면 로봇 앱 전체가 죽는다)
-      system_log(srf_engine::LogLevel::Error, "srf.bag", "녹화를 멈춘다: %s", error.what());
+      system_log(srf_engine::LogLevel::Error, "srf.bag", "recording stopped: %s", error.what());
       std::lock_guard<std::mutex> lock(mutex_);
       stopping_ = true;  // on_publish 가 더 쌓지 않게
       queue_.clear();
@@ -44,7 +44,7 @@ void Recorder::start(srf_engine::Context& context) {
       });
   if (!options_.quiet) {
     system_log(srf_engine::LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),
-               filter_.empty() ? "all topics" : (std::to_string(filter_.size()) + " topics").c_str(),
+               filter_.empty() ? srf_engine::i18n::tr("all topics") : srf_engine::i18n::text("%zu topics", filter_.size()).c_str(),
                options_.compress ? ", zstd" : "",
                options_.max_bytes > 0 || options_.max_duration > 0.0 ? ", split" : "");
   }
@@ -203,7 +203,7 @@ void Recorder::shutdown() {
   try {
     writer_->close();
   } catch (const std::exception& error) {  // 소멸자에서도 온다: 던지지 않는다
-    system_log(srf_engine::LogLevel::Error, "srf.bag", "파일을 닫지 못했다: %s", error.what());
+    system_log(srf_engine::LogLevel::Error, "srf.bag", "cannot close the file: %s", error.what());
   }
   bytes_.store(bytes_.load() - std::min(bytes_.load(), before) + writer_->bytes(), std::memory_order_relaxed);
   if (!options_.quiet) {

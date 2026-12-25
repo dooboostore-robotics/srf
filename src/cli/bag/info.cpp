@@ -45,7 +45,7 @@ int bag_info(const srf_engine::Args& args) {
     std::printf("\n");
   }
   if (s.skipped_chunks) {
-    std::printf("\n(풀 수 없는 압축 청크를 건너뛰었다 — 이 빌드에 zstd가 없다)\n");
+    std::printf("\n%s", tr("Compressed parts were left out: this build has no zstd.\n"));
   }
   return 0;
 }

@@ -30,7 +30,7 @@ int bag_record(const srf_engine::Args& args) {
   const auto topics = args.positional();
   const std::set<std::string> wanted(topics.begin(), topics.end());
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> subscriptions;
-  StatusLine line({"Ctrl+C stop"});
+  StatusLine line({tr("Ctrl+C stop")});
   const auto start = Clock::now();
   auto counted_at = start;
   std::uint64_t counted = 0;
@@ -59,9 +59,9 @@ int bag_record(const srf_engine::Args& args) {
     }
     std::error_code ignored;
     const auto space = std::filesystem::space(std::filesystem::absolute(path).parent_path(), ignored);
-    line.show("recording", {"● Recording", clock_text(elapsed) + (duration > 0.0 ? " / " + clock_text(duration) : ""), human_bytes(static_cast<double>(stats.bytes)),
-                            "| " + std::to_string(subscriptions.size()) + " topics", "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s", "| dropped " + grouped(stats.dropped),
-                            ignored ? "" : "| " + human_bytes(static_cast<double>(space.available)) + " free"});
+    line.show("recording", {std::string("● ") + tr("Recording"), clock_text(elapsed) + (duration > 0.0 ? " / " + clock_text(duration) : ""), human_bytes(static_cast<double>(stats.bytes)),
+                            text("| %zu topics", subscriptions.size()), "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s", text("| dropped %s", grouped(stats.dropped).c_str()),
+                            ignored ? "" : text("| %s free", human_bytes(static_cast<double>(space.available)).c_str())});
     if (duration > 0.0 && elapsed >= duration) {
       break;
     }

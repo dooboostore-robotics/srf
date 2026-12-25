@@ -146,16 +146,14 @@ int bag_export(const srf_engine::Args& args) {
   const std::string format = args.get("--format", "jsonl");
   const std::string output = args.get("-o", args.get("--output"));
   if (format == "ros2") {
-    std::fprintf(stderr, "ROS 2 bag(ros2 bag play 용) 변환은 ROS 환경의 bridges/ros2 가 만드는 srf_bag_to_ros2 를 쓴다:\n"
-                         "  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n");
+    std::fprintf(stderr, "%s  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n", tr("For ros2 bag play, convert with srf_bag_to_ros2 of ros2-bridge-srf, built in a ROS environment:\n"));
     return 2;
   }
   if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove")) {
     std::fprintf(stderr,
                  "usage: srf bag export FILE... --format jsonl|csv|foxglove -o OUT [--topics a,b]\n"
-                 "  jsonl     OUT = 파일 (한 줄에 메시지 하나)\n"
-                 "  csv       OUT = 폴더 (토픽마다 CSV)\n"
-                 "  foxglove  OUT = MCAP 파일 (JSON 메시지, Foxglove에서 그래프)\n");
+                 "  jsonl     OUT = %s\n  csv       OUT = %s\n  foxglove  OUT = %s\n",
+                 tr("a file, one message per line"), tr("a folder, one CSV per topic"), tr("an MCAP file with JSON messages, for Foxglove"));
     return 2;
   }
   const auto topics = split_commas(args.get("--topics"));
@@ -247,7 +245,7 @@ int bag_export(const srf_engine::Args& args) {
   std::printf("exported %llu messages → %s (%s)\n", static_cast<unsigned long long>(written), output.c_str(),
               format.c_str());
   for (const auto& [type, count] : skipped) {
-    std::printf("  skipped %llu × %s (JSON 변환이 없는 타입)\n", static_cast<unsigned long long>(count), type.c_str());
+    std::printf(tr("  skipped %llu × %s (no JSON for this type)\n"), static_cast<unsigned long long>(count), type.c_str());
   }
   return 0;
 }

@@ -20,9 +20,14 @@
 #include "srf_engine/app.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/util/args.hpp"
+#include "srf_engine/util/i18n.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf::cli {
+
+// 옮기는 것은 사람에게 하는 말 (도움말 · 알림 · 오류 · 상태 줄 · 보고서) 이다. usage 의 꼴, 표의 머리와 값, ros2 와 같은 출력은 어느 언어에서나 영어다
+using srf_engine::i18n::text;
+using srf_engine::i18n::tr;
 
 using Clock = std::chrono::steady_clock;
 extern std::atomic<bool> g_stop;  // Ctrl+C

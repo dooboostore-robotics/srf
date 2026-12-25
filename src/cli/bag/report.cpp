@@ -73,8 +73,8 @@ std::string trajectory_svg(const std::vector<std::pair<double, double>>& points)
   const auto [ex, ey] = map(points.back().first, points.back().second);
   svg << "\"/><circle class=\"start\" cx=\"" << sx << "\" cy=\"" << sy << "\" r=\"5\"/>"
       << "<circle class=\"end\" cx=\"" << ex << "\" cy=\"" << ey << "\" r=\"5\"/></svg>";
-  char extent[96];
-  std::snprintf(extent, sizeof(extent), "<p class=\"muted\">범위 %.2f × %.2f m · 초록 = 시작, 빨강 = 끝</p>", max_x - min_x,
+  char extent[160];
+  std::snprintf(extent, sizeof(extent), ("<p class=\"muted\">" + std::string(tr("Extent %.2f × %.2f m · green = start, red = end")) + "</p>").c_str(), max_x - min_x,
                 max_y - min_y);
   return svg.str() + extent;
 }
@@ -111,17 +111,17 @@ int bag_report(const srf_engine::Args& args) {
   char duration[32];
   std::snprintf(duration, sizeof(duration), "%.1f s", s.seconds());
   body << "<section class=\"cards\">"
-       << "<div><b>" << duration << "</b><span>길이</span></div>"
-       << "<div><b>" << s.total << "</b><span>메시지</span></div>"
-       << "<div><b>" << s.topics.size() << "</b><span>토픽</span></div>"
-       << "<div><b>" << html(human_bytes(static_cast<double>(s.file_bytes))) << "</b><span>크기</span></div>"
-       << "<div class=\"" << (gap_topics > 0 ? "warn" : "") << "\"><b>" << gap_topics << "</b><span>끊긴 토픽</span></div>"
+       << "<div><b>" << duration << "</b><span>" << tr("Duration") << "</span></div>"
+       << "<div><b>" << s.total << "</b><span>" << tr("Messages") << "</span></div>"
+       << "<div><b>" << s.topics.size() << "</b><span>" << tr("Topics") << "</span></div>"
+       << "<div><b>" << html(human_bytes(static_cast<double>(s.file_bytes))) << "</b><span>" << tr("Size") << "</span></div>"
+       << "<div class=\"" << (gap_topics > 0 ? "warn" : "") << "\"><b>" << gap_topics << "</b><span>" << tr("Topics with gaps") << "</span></div>"
        << "<div class=\"" << (warnings > 0 ? "warn" : "") << "\"><b>" << warnings << "</b><span>WARN</span></div>"
-       << "<div class=\"" << (errors > 0 ? "error" : "") << "\"><b>" << errors << "</b><span>ERROR 이상</span></div>"
+       << "<div class=\"" << (errors > 0 ? "error" : "") << "\"><b>" << errors << "</b><span>" << tr("ERROR or worse") << "</span></div>"
        << "</section>";
 
-  body << "<section><h2>토픽</h2><table><thead><tr><th>토픽</th><th>타입</th><th class=\"num\">개수</th>"
-          "<th class=\"num\">Hz</th><th class=\"num\">크기</th><th>끊김 (중앙값의 3배 초과)</th><th>초당 메시지</th></tr></thead><tbody>";
+  body << "<section><h2>" << tr("Topics") << "</h2><table><thead><tr><th>" << tr("Topic") << "</th><th>" << tr("Type") << "</th><th class=\"num\">" << tr("Count") << "</th>"
+          "<th class=\"num\">Hz</th><th class=\"num\">" << tr("Size") << "</th><th>" << tr("Gaps (over 3× the median)") << "</th><th>" << tr("Messages per second") << "</th></tr></thead><tbody>";
   for (const auto& t : s.topics) {
     char hz[16] = "-";
     if (t.hz > 0.0) {
@@ -129,7 +129,7 @@ int bag_report(const srf_engine::Args& args) {
     }
     char gaps[64] = "-";
     if (t.median_gap > 0) {
-      std::snprintf(gaps, sizeof(gaps), t.long_gaps > 0 ? "%lld회 (최대 %.2fs)" : "없음", t.long_gaps,
+      std::snprintf(gaps, sizeof(gaps), t.long_gaps > 0 ? tr("%lld (max %.2f s)") : "0", t.long_gaps,
                     static_cast<double>(t.max_gap) * 1e-9);
     }
     body << "<tr><td><code>" << html(t.topic) << "</code></td><td class=\"muted\">" << html(t.type)
@@ -140,15 +140,15 @@ int bag_report(const srf_engine::Args& args) {
   body << "</tbody></table></section>";
 
   if (!s.trajectory.empty()) {
-    body << "<section><h2>궤적 <span class=\"muted\">(" << html(s.trajectory_topic) << ")</span></h2>"
+    body << "<section><h2>" << tr("Path") << " <span class=\"muted\">(" << html(s.trajectory_topic) << ")</span></h2>"
          << trajectory_svg(s.trajectory) << "</section>";
   }
 
-  body << "<section><h2>경고 · 오류 로그</h2>";
+  body << "<section><h2>" << tr("Warnings and errors") << "</h2>";
   if (s.warnings.empty()) {
-    body << "<p class=\"muted\">없음</p>";
+    body << "<p class=\"muted\">" << tr("None") << "</p>";
   } else {
-    body << "<table><thead><tr><th class=\"num\">시각(s)</th><th>수준</th><th>노드</th><th>메시지</th><th>위치</th></tr></thead><tbody>";
+    body << "<table><thead><tr><th class=\"num\">" << tr("Time (s)") << "</th><th>" << tr("Level") << "</th><th>" << tr("Node") << "</th><th>" << tr("Message") << "</th><th>" << tr("Source") << "</th></tr></thead><tbody>";
     for (const auto& w : s.warnings) {
       char stamp[32];
       std::snprintf(stamp, sizeof(stamp), "%.3f", w.stamp);
@@ -162,7 +162,7 @@ int bag_report(const srf_engine::Args& args) {
   body << "</section>";
 
   std::ofstream out(output);
-  out << R"(<!doctype html><html lang="ko"><head><meta charset="utf-8">
+  out << R"(<!doctype html><html lang=")" << srf_engine::i18n::code(srf_engine::i18n::language()) << R"("><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1"><title>srf bag report</title><style>
 :root{--bg:#fafaf9;--fg:#1c1917;--muted:#78716c;--line:#e7e5e4;--card:#fff;--accent:#2563eb;--warn:#b45309;--warn-bg:#fef3c7;--error:#b91c1c;--error-bg:#fee2e2}
 @media (prefers-color-scheme:dark){:root{--bg:#0c0a09;--fg:#e7e5e4;--muted:#a8a29e;--line:#292524;--card:#1c1917;--accent:#60a5fa;--warn:#fbbf24;--warn-bg:#422006;--error:#f87171;--error-bg:#450a0a}}
@@ -180,7 +180,7 @@ th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white
 .traj{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:8px}
 .traj polyline{fill:none;stroke:var(--accent);stroke-width:2}.traj .start{fill:#16a34a}.traj .end{fill:#dc2626}
 </style></head><body>)" << body.str() << "</body></html>\n";
-  std::printf("report → %s (%zu topics, %llu messages)\n", output.c_str(), s.topics.size(),
+  std::printf(tr("Report written: %s (%zu topics, %llu messages)\n"), output.c_str(), s.topics.size(),
               static_cast<unsigned long long>(s.total));
   return 0;
 }

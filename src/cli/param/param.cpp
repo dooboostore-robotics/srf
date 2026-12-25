@@ -97,7 +97,7 @@ ParamValue param_value(const std::string& text, const ParamValue& like) {
     }, like);
   } catch (const std::exception&) {
     const std::string now = param_text("", like);
-    throw std::invalid_argument("'" + text + "' 는 이 파라미터의 종류가 아니다 (지금: " + now + ")");
+    throw std::invalid_argument(srf_engine::i18n::text("Another type than the parameter: %s (now: %s)", text.c_str(), now.c_str()));
   }
 }
 

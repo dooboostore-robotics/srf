@@ -77,7 +77,7 @@ void print_app(const FoundApp& app, std::uint64_t self) {
 // srf app info APP — App 하나 (같은 이름이 여럿이면 모두). APP = "이름" · "이름#id" · "#id"
 int app_info(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf app info APP... [--server HOST:PORT]   APP = 이름 · 이름#id · '#id' · '/regex/' (셸이 읽는 글자가 있으니 따옴표로 감싼다)\n");
+    std::fprintf(stderr, "usage: srf app info APP... [--server HOST:PORT]   APP = name · name#id · '#id' · '/regex/'\n");
     return 2;
   }
   const auto wanted = srf_engine::net::AppFilter(args.positional());
@@ -89,7 +89,7 @@ int app_info(const srf_engine::Args& args) {
     print_app(app, found.app ? found.app->context().id() : 0);
   }
   if (shown == 0) {
-    std::fprintf(stderr, "srf: '%s' 인 App 이 없다 (srf app list 로 확인 — id 는 App 을 다시 켜면 바뀐다)\n", srf_engine::net::to_string(wanted).c_str());
+    std::fprintf(stderr, tr("No such app: %s. See srf app list; the id changes when the app restarts.\n"), srf_engine::net::to_string(wanted).c_str());
     return 1;
   }
   return 0;

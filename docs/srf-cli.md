@@ -90,6 +90,7 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 | `--app-key APP=KEY` | — | Public key of an App reached through another App (`--server` is the relay App): `--app-key pak=srf-key:…`. Repeat it for more Apps |
 | `--config APP_YAML` | — | Take the three above from the `network` section of this file (`key_file`, `servers` by address, `apps`), and `encrypt` |
 | `--timeout SEC` | 5 | How long to wait for a service (RPC) response. Raise it for slow services such as an LLM |
+| `--lang en\|ko` | that of the system | Language of the help, notices and errors. Without it `LC_ALL`, `LC_MESSAGES` and `LANG` decide; anything but Korean is English. Table heads and values are the same in every language |
 
 ```bash
 export SRF_SERVER=192.168.0.10:9000      # no need to pass --server every time
@@ -100,7 +101,7 @@ srf topic list
 
 ### `srf topic list`
 
-Lists the topics the robot knows and their types, sorted by name. Types that cannot be sent remotely (no codec) are marked `(원격 전송 미지원)` ("remote transport not supported").
+Lists the topics the robot knows and their types, sorted by name. Types that cannot be sent remotely (no codec) are marked `(type not known here)`.
 
 ```text
 $ srf topic list --server 127.0.0.1:9310
@@ -248,7 +249,7 @@ srf service call prompt/submit "put the can in" --timeout 60     # slow LLM serv
 srf service call scheduler/list '{}'                        # service that exchanges JSON strings
 ```
 
-- If the service does not exist, it prints `srf: NAME 호출 실패: no peer serves 'NAME'` ("call failed") and exits with code 1.
+- If the service does not exist, it prints `Calling NAME failed: no peer serves 'NAME'` and exits with code 1.
 - Services of other types (e.g. `SetBool`) cannot be called with this command.
 
 ### Choosing an App: `APP`
@@ -264,13 +265,13 @@ With `--server HOST:PORT` (or `SRF_SERVER`), `app list`, `app info` and `app gra
 ```text
 $ srf app list
 app                          address                protocol keys   reach
-far#f79b3d                   -                      v17      -      거쳐: router#99138b
-locked#616dcc                127.0.0.1:7004         v17      yes    ✗ 그 App 은 보안이 켜져 있다: 그 App 의 공개키 (--server-key · --config) 를 준다
-pak#35b9a1                   127.0.0.1:7001         v17      -      직접
-router#99138b                127.0.0.1:7003         v17      -      직접
+far#f79b3d                   -                      v17      -      via router#99138b
+locked#616dcc                127.0.0.1:7004         v17      yes    ✗ its security is on: give its public key (--server-key or --config)
+pak#35b9a1                   127.0.0.1:7001         v17      -      direct
+router#99138b                127.0.0.1:7003         v17      -      direct
 ```
 
-`reach` is `직접` ("directly attached"), `거쳐: X` ("through X") or `✗` with the reason an App could not be attached (keys, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. With `--config`, each App's public key is looked up by its address in `servers`, then by its name in `apps`. Exits with code 1 if no App could be attached.
+`reach` is `direct`, `via X` or `✗` with the reason an App could not be attached (keys, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. With `--config`, each App's public key is looked up by its address in `servers`, then by its name in `apps`. Exits with code 1 if no App could be attached.
 
 ### `srf app info APP...`
 
@@ -283,10 +284,10 @@ It prints:
 - the Apps: `name#id`, the listening port, whether it accepts only listed Apps (`keys`), and the servers each one connects to
 - a tree: the App that listens is the parent and the Apps connected to it are its children, with the round-trip time (rtt) and rates of each link (↑ sent by the child, ↓ received by the child)
 - the links with bytes, queue size and dropped frames
-- which App publishes (`냄`) and subscribes to (`받음`) each topic; `!` marks one with two or more publishers
+- which App publishes (`from`) and subscribes to (`to`) each topic; `!` marks one with two or more publishers
 - service owners. By default only services with two or more owners are listed, because the parameter services alone number in the hundreds. `--services` lists all of them
 
-An App that is connected but does not answer is shown as `(응답 없음)` ("no response").
+An App that is connected but does not answer is shown as `(no answer)` ("no response").
 
 ### `srf app server add|move APP HOST:PORT PUBLIC_KEY` · `srf app server remove APP HOST:PORT`
 

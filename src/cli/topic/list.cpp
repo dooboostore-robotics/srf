@@ -10,7 +10,7 @@ int topic_list(const srf_engine::Args& args) {
   }
   const auto topics = remote_topics(app.context());
   for (const auto& [topic, type] : topics) {
-    std::printf("%-32s %s%s\n", topic.c_str(), type.c_str(), srf_engine::net::find_topic_type(type) ? "" : "  (원격 전송 미지원)");
+    std::printf("%-32s %s%s\n", topic.c_str(), type.c_str(), srf_engine::net::find_topic_type(type) ? "" : tr("  (type not known here)"));
   }
   return 0;
 }

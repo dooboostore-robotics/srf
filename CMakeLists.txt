@@ -50,6 +50,7 @@ target_include_directories(srf_bag PUBLIC
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(srf_bag PUBLIC srf_engine::srf_engine Threads::Threads)
 target_compile_options(srf_bag PRIVATE -Wall -Wextra -Wpedantic)
+srf_engine_translations(srf_bag)  # lang/ko.json: srf::bag 와 srf 명령의 글
 # zstd compression (optional): with it, `--compress zstd` writes and reads compressed chunks.
 find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include)
 find_library(ZSTD_LIBRARY zstd HINTS /opt/homebrew/lib /usr/local/lib)
@@ -67,6 +68,7 @@ if(SRF_BUILD_TESTS)
   target_include_directories(srf_bag_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_bag_tests PRIVATE srf::bag)
   add_test(NAME srf_bag_tests COMMAND srf_bag_tests)
+  add_test(NAME srf_translations COMMAND python3 ${SRF_ENGINE_SOURCE_DIR}/tools/check_translations.py ${CMAKE_CURRENT_SOURCE_DIR})
 endif()
 
 # The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/, param/).

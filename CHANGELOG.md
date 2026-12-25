@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- The help, notices and errors of `srf` in English or Korean, by the language of the system or `--lang en|ko`.
 - `srf bag play`: pause, step, rate and seek with keys (Space, →, ↑ ↓) and with the services of ROS 2's `rosbag2_player`; `--delay`, `--start-paused`, `--playback-duration`; the state on the latched topic `rosbag2_player/status`.
 - `srf bag play real/=a.mcap sim/=b.mcap`: recordings side by side, each under its own topic name.
 - `srf bag play --port PORT`: the player opens a port and apps attach to it, as to a robot.

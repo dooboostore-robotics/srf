@@ -48,9 +48,9 @@ int topic_info(const srf_engine::Args& args) {
   }
   (void)app_services(app.context());  // 거쳐 닿는 App 까지 알려질 때까지
   const auto detail = srf_engine::net::topic_detail(app.context(), topic);
-  for (const auto& name : detail.unknown) std::fprintf(stderr, "srf: %s 가 답하지 않았다 — 그 App 의 것은 빠졌다\n", name.c_str());
+  for (const auto& name : detail.unknown) std::fprintf(stderr, tr("No answer from %s, so its part is missing.\n"), name.c_str());
   if (detail.publishers.empty() && detail.subscriptions.empty()) {
-    std::fprintf(stderr, "srf: '%s' 토픽을 내거나 받는 App 이 없다 (srf topic list 로 확인)\n", topic.c_str());
+    std::fprintf(stderr, tr("No such topic: %s. See srf topic list.\n"), topic.c_str());
     return 1;
   }
   const bool verbose = args.flag("-v") || args.flag("--verbose");

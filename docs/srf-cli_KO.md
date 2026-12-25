@@ -90,6 +90,7 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 | `--app-key APP=KEY` | — | 다른 App을 거쳐 닿는 App의 공개 열쇠 (`--server`가 중앙 서버일 때): `--app-key pak=srf-key:…`. App이 여럿이면 되풀이한다 |
 | `--config APP_YAML` | — | 위의 셋을 이 파일의 `network` 칸에서 가져온다 (`key_file`, 주소로 찾는 `servers`, `apps`). `encrypt`도 |
 | `--timeout SEC` | 5 | 서비스 (RPC) 응답을 기다리는 시간. LLM처럼 느린 서비스면 늘린다 |
+| `--lang en\|ko` | 시스템의 언어 | 도움말 · 알림 · 오류의 언어. 주지 않으면 `LC_ALL`, `LC_MESSAGES`, `LANG`을 보고, 한국어가 아니면 영어다. 표의 머리와 값은 어느 언어에서나 같다 |
 
 ```bash
 export SRF_SERVER=192.168.0.10:9000      # no need to pass --server every time
@@ -100,7 +101,7 @@ srf topic list
 
 ### `srf topic list`
 
-로봇이 아는 토픽과 타입을 이름순으로 보여 준다. 원격으로 보낼 수 없는 타입(codec 없음)에는 `(원격 전송 미지원)`이 붙는다.
+로봇이 아는 토픽과 타입을 이름순으로 보여 준다. 원격으로 보낼 수 없는 타입(codec 없음)에는 `(type not known here)`이 붙는다.
 
 ```text
 $ srf topic list --server 127.0.0.1:9310
@@ -248,7 +249,7 @@ srf service call prompt/submit "put the can in" --timeout 60     # slow LLM serv
 srf service call scheduler/list '{}'                        # service that exchanges JSON strings
 ```
 
-- 서비스가 없으면 `srf: NAME 호출 실패: no peer serves 'NAME'`을 찍고 종료 코드 1로 끝난다.
+- 서비스가 없으면 `Calling NAME failed: no peer serves 'NAME'`을 찍고 종료 코드 1로 끝난다.
 - 다른 타입의 서비스(예: `SetBool`)는 이 명령으로 부를 수 없다.
 
 ### App 하나 고르기: `APP`
@@ -264,13 +265,13 @@ App은 [어디서나 같은 방식](#app-고르기)으로 고른다. id는 App�
 ```text
 $ srf app list
 app                          address                protocol keys   reach
-far#f79b3d                   -                      v17      -      거쳐: router#99138b
-locked#616dcc                127.0.0.1:7004         v17      yes    ✗ 그 App 은 보안이 켜져 있다: 그 App 의 공개키 (--server-key · --config) 를 준다
-pak#35b9a1                   127.0.0.1:7001         v17      -      직접
-router#99138b                127.0.0.1:7003         v17      -      직접
+far#f79b3d                   -                      v17      -      via router#99138b
+locked#616dcc                127.0.0.1:7004         v17      yes    ✗ its security is on: give its public key (--server-key or --config)
+pak#35b9a1                   127.0.0.1:7001         v17      -      direct
+router#99138b                127.0.0.1:7003         v17      -      direct
 ```
 
-`reach`는 `직접`, `거쳐: X`(X를 거쳐 닿음), 또는 붙지 못한 까닭이 적힌 `✗`(열쇠, 프로토콜 버전)다. 같은 App이 두 번 나오는 일은 없고, 하나에 붙지 못해도 나머지는 계속한다. `--config`를 주면 각 App의 공개 열쇠를 `servers`의 주소로 먼저 찾고, 다음으로 `apps`의 이름으로 찾는다. 하나에도 붙지 못하면 종료 코드 1로 끝난다.
+`reach`는 `direct`(바로 붙음), `via X`(X를 거쳐 닿음), 또는 붙지 못한 까닭이 적힌 `✗`(열쇠, 프로토콜 버전)다. 같은 App이 두 번 나오는 일은 없고, 하나에 붙지 못해도 나머지는 계속한다. `--config`를 주면 각 App의 공개 열쇠를 `servers`의 주소로 먼저 찾고, 다음으로 `apps`의 이름으로 찾는다. 하나에도 붙지 못하면 종료 코드 1로 끝난다.
 
 ### `srf app info APP...`
 
@@ -283,10 +284,10 @@ router#99138b                127.0.0.1:7003         v17      -      직접
 - App들: `name#id`, 듣는 포트, 목록에 있는 App만 받는지(`keys`), 각각이 붙는 server
 - 나무 그림: 듣는 App이 부모, 거기 붙은 App이 자식이다. 연결마다 왕복 시간(rtt)과 속도가 붙는다 (↑ 자식이 보냄, ↓ 자식이 받음)
 - 연결마다 바이트, 큐 크기, 버린 프레임
-- 토픽마다 어느 App이 내고(`냄`) 받는지(`받음`). `!`는 내는 쪽이 둘 이상이라는 표시다
+- 토픽마다 어느 App이 내고(`from`) 받는지(`to`). `!`는 내는 쪽이 둘 이상이라는 표시다
 - 서비스의 주인. 파라미터 서비스만 수백 개라서 기본으로는 주인이 둘 이상인 것만 보여 준다. `--services`면 모두 보여 준다
 
-붙어 있지만 답하지 않는 App은 `(응답 없음)`으로 나온다.
+붙어 있지만 답하지 않는 App은 `(no answer)`으로 나온다.
 
 ### `srf app server add|move APP HOST:PORT PUBLIC_KEY` · `srf app server remove APP HOST:PORT`
 

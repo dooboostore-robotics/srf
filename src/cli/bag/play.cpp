@@ -21,7 +21,7 @@ void print_start(const srf::bag::Player& player, const srf::bag::PlayerOptions& 
   const auto status = player.status();
   std::vector<std::string> files;
   for (const auto& path : options.paths) files.push_back((options.prefixes.count(path) != 0 ? options.prefixes.at(path) + "=" : "") + std::filesystem::path(path).filename().string());
-  std::fprintf(stderr, "%s: %s, %zu topic%s\n", joined(files).c_str(), clock_text(status.end - status.start).c_str(), player.topics().size(), player.topics().size() == 1 ? "" : "s");
+  std::fprintf(stderr, tr("%s: %s, topics: %zu\n"), joined(files).c_str(), clock_text(status.end - status.start).c_str(), player.topics().size());
   std::vector<std::string> skipped, commands;
   std::set<std::string> names;
   for (const auto& topic : player.topics()) {
@@ -31,9 +31,9 @@ void print_start(const srf::bag::Player& player, const srf::bag::PlayerOptions& 
   }
   std::vector<std::string> missing;
   for (const auto& topic : options.topics) if (names.count(topic) == 0) missing.push_back(topic);
-  if (!missing.empty()) std::fprintf(stderr, "Not in the recording: %s\n", joined(missing).c_str());
-  if (!skipped.empty()) std::fprintf(stderr, "Not played, this program does not know the type: %s\n", joined(skipped).c_str());
-  if (!commands.empty()) std::fprintf(stderr, "Warning: commands are played too: %s. A real robot that gets them moves. Choose topics with --topics.\n", joined(commands).c_str());
+  if (!missing.empty()) std::fprintf(stderr, tr("Not in the recording: %s\n"), joined(missing).c_str());
+  if (!skipped.empty()) std::fprintf(stderr, tr("Not played, this program does not know the type: %s\n"), joined(skipped).c_str());
+  if (!commands.empty()) std::fprintf(stderr, tr("Warning: commands are played too: %s. A real robot that gets them moves. Choose topics with --topics.\n"), joined(commands).c_str());
 }
 
 }  // namespace
@@ -48,7 +48,7 @@ int bag_play(const srf_engine::Args& args) {
     const auto at = file.find("/=");
     const bool prefixed = at != std::string::npos && !std::filesystem::exists(file);
     options.paths.push_back(prefixed ? file.substr(at + 2) : file);
-    if (prefixed && !options.prefixes.emplace(options.paths.back(), file.substr(0, at + 1)).second) throw std::invalid_argument("the same file is given twice: " + options.paths.back());
+    if (prefixed && !options.prefixes.emplace(options.paths.back(), file.substr(0, at + 1)).second) throw srf_engine::i18n::Error("The same file is given twice: %s", options.paths.back().c_str());
   }
   options.rate = args.get("--rate", 1.0);
   options.loop = args.flag("--loop");
@@ -61,7 +61,7 @@ int bag_play(const srf_engine::Args& args) {
   for (const auto& rule : split_commas(args.get("--remap"))) {
     const auto at = rule.find(":=");
     if (at == std::string::npos || at == 0 || at + 2 == rule.size()) {
-      std::fprintf(stderr, "srf: --remap needs old:=new, got '%s'\n", rule.c_str());
+      std::fprintf(stderr, tr("--remap takes old:=new, got %s\n"), rule.c_str());
       return 2;
     }
     options.remap.emplace(rule.substr(0, at), rule.substr(at + 2));
@@ -75,7 +75,7 @@ int bag_play(const srf_engine::Args& args) {
   auto& network = context_options.network;
   if (opens) {
     const int port = args.get("--port", 0);
-    if (port < 1 || port > 65535) throw std::invalid_argument("--port must be 1 to 65535, got " + std::to_string(port));
+    if (port < 1 || port > 65535) throw srf_engine::i18n::Error("--port takes 1 to 65535, got %d", port);
     network.port = static_cast<std::uint16_t>(port);
     network.host = args.get("--host", "0.0.0.0");
   }
@@ -90,15 +90,16 @@ int bag_play(const srf_engine::Args& args) {
   print_start(player, options);
   if (!server.empty()) {
     if (!wait_connected(app.context(), server)) return 1;
-    std::fprintf(stderr, "Attached to %s\n", server.c_str());
+    std::fprintf(stderr, tr("Connected to %s\n"), server.c_str());
   }
-  if (opens) std::fprintf(stderr, "Listening on %s:%u%s\n", network.host.c_str(), static_cast<unsigned>(app.context().peer_network()->port()), network.security ? "" : ", security off: any app can connect");
+  if (opens) std::fprintf(stderr, tr("Listening on %s:%u%s\n"), network.host.c_str(), static_cast<unsigned>(app.context().peer_network()->port()), network.security ? "" : tr(", security off: any app can connect"));
 
   const bool closed = opens && server.empty() && network.security && network.clients.empty();
-  const std::string waiting_for = closed ? "nobody can connect: add the app to network.clients or use --security off"
-                                  : opens ? "listening on port " + std::to_string(app.context().peer_network()->port()) + ", starts when an app connects" : "for the topic list of " + server;
+  const std::string waiting_for = closed ? tr("nobody can connect: add the app to network.clients or use --security off")
+                                  : opens ? text("listening on port %u, starts when an app connects", static_cast<unsigned>(app.context().peer_network()->port())) : text("for the topic list of %s", server.c_str());
+  if (closed) std::fprintf(stderr, "%s\n", waiting_for.c_str());  // 좁은 창의 상태 줄에서는 잘린다
   Keys keys;
-  StatusLine line(keys.active() ? std::vector<std::string>{"Space pause", "→ next", "↑↓ rate", "Ctrl+C quit"} : std::vector<std::string>{"Ctrl+C quit"});
+  StatusLine line(keys.active() ? std::vector<std::string>{tr("Space pause"), tr("→ next"), tr("↑↓ rate"), tr("Ctrl+C quit")} : std::vector<std::string>{tr("Ctrl+C quit")});
   std::optional<Clock::time_point> first_peer;
   auto counted_at = Clock::now();
   std::uint64_t counted = 0;
@@ -113,17 +114,17 @@ int bag_play(const srf_engine::Args& args) {
       counted_at = Clock::now();
     }
     using srf::bag::PlayerState;
-    const std::string who = apps.empty() ? "" : "| " + std::to_string(apps.size()) + (apps.size() == 1 ? " app: " : " apps: ") + joined({apps.begin(), apps.end()});
+    const std::string who = apps.empty() ? "" : text(apps.size() == 1 ? "| %zu app: %s" : "| %zu apps: %s", apps.size(), joined({apps.begin(), apps.end()}).c_str());
     if (status.state == PlayerState::Waiting) {
       const bool delayed = status.delay_left > 0.0;
-      return line.show(delayed ? "delay" : "waiting", {"… Waiting", delayed ? "starts in " + clock_text(status.delay_left + 0.9) : waiting_for, who});
+      return line.show(delayed ? "delay" : "waiting", {std::string("… ") + tr("Waiting"), delayed ? text("starts in %s", clock_text(status.delay_left + 0.9).c_str()) : waiting_for, who});
     }
-    const char* name = status.state == PlayerState::Paused ? "⏸ Paused" : status.state == PlayerState::Finished ? "■ Finished" : "▶ Playing";
+    const std::string name = status.state == PlayerState::Paused ? std::string("⏸ ") + tr("Paused") : status.state == PlayerState::Finished ? std::string("■ ") + tr("Finished") : std::string("▶ ") + tr("Playing");
     const double length = status.end - status.start, at = status.time - status.start, part = length > 0.0 ? at / length : 1.0;
     char rate[24];
     std::snprintf(rate, sizeof(rate), "%.1fx", status.rate);
     line.show(name, {name, clock_text(at) + " / " + clock_text(length), bar_text(part) + " " + std::to_string(static_cast<int>(part * 100.0)) + "%", rate,
-                     status.loop ? "loop " + std::to_string(status.loops + 1) : "", who, "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s"});
+                     status.loop ? text("loop %llu", static_cast<unsigned long long>(status.loops + 1)) : "", who, "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s"});
   };
   while (!g_stop.load() && !player.wait_finished(0.05)) {
     if (!first_peer && !app.context().peer_network()->peers().empty()) first_peer = Clock::now();
