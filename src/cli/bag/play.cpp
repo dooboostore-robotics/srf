@@ -1,44 +1,142 @@
 #include "../common.hpp"
+#include "../terminal.hpp"
 #include "srf/bag/player.hpp"
 
 namespace srf::cli {
 
+namespace {
+
+constexpr const char* kPlayUsage =
+    "usage: srf bag play [PREFIX/=]FILE... [--server HOST:PORT] [--port PORT [--host ADDRESS] [--security on|off]]\n"
+    "                    [--rate R] [--loop] [--delay SEC] [--start-paused] [--start-offset SEC] [--playback-duration SEC]\n"
+    "                    [--topics a,b] [--remap old:=new,...]\n";
+
+std::string joined(const std::vector<std::string>& items) {
+  std::string out;
+  for (const auto& item : items) out += (out.empty() ? "" : ", ") + item;
+  return out;
+}
+
+void print_start(const srf::bag::Player& player, const srf::bag::PlayerOptions& options) {
+  const auto status = player.status();
+  std::vector<std::string> files;
+  for (const auto& path : options.paths) files.push_back((options.prefixes.count(path) != 0 ? options.prefixes.at(path) + "=" : "") + std::filesystem::path(path).filename().string());
+  std::fprintf(stderr, "%s: %s, %zu topic%s\n", joined(files).c_str(), clock_text(status.end - status.start).c_str(), player.topics().size(), player.topics().size() == 1 ? "" : "s");
+  std::vector<std::string> skipped, commands;
+  std::set<std::string> names;
+  for (const auto& topic : player.topics()) {
+    names.insert(topic.recorded);
+    if (!topic.playable) skipped.push_back(topic.name + " (" + topic.type + ")");
+    else if (srf::bag::is_command(topic.name, topic.type) || srf::bag::is_command(topic.recorded, topic.type)) commands.push_back(topic.name);
+  }
+  std::vector<std::string> missing;
+  for (const auto& topic : options.topics) if (names.count(topic) == 0) missing.push_back(topic);
+  if (!missing.empty()) std::fprintf(stderr, "Not in the recording: %s\n", joined(missing).c_str());
+  if (!skipped.empty()) std::fprintf(stderr, "Not played, this program does not know the type: %s\n", joined(skipped).c_str());
+  if (!commands.empty()) std::fprintf(stderr, "Warning: commands are played too: %s. A real robot that gets them moves. Choose topics with --topics.\n", joined(commands).c_str());
+}
+
+}  // namespace
+
 int bag_play(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf bag play FILE... [--server HOST:PORT] [--rate R] [--loop] [--topics a,b] [--remap old:=new,...]\n");
+    std::fputs(kPlayUsage, stderr);
     return 2;
   }
-  const std::string robot = server_address(args);
   srf::bag::PlayerOptions options;
-  options.paths = args.positional();  // 나눠 녹화한 파일들은 한 시간축으로 이어서
-  options.rate = std::stod(args.get("--rate", "1"));
+  for (const auto& file : args.positional()) {  // 나눠 녹화한 파일들은 한 시간축으로 이어서, real/=a.mcap sim/=b.mcap 은 나란히
+    const auto at = file.find("/=");
+    const bool prefixed = at != std::string::npos && !std::filesystem::exists(file);
+    options.paths.push_back(prefixed ? file.substr(at + 2) : file);
+    if (prefixed && !options.prefixes.emplace(options.paths.back(), file.substr(0, at + 1)).second) throw std::invalid_argument("the same file is given twice: " + options.paths.back());
+  }
+  options.rate = args.get("--rate", 1.0);
   options.loop = args.flag("--loop");
-  options.start_offset = std::stod(args.get("--start-offset", "0"));
+  options.delay = args.get("--delay", 0.0);
+  options.start_offset = args.get("--start-offset", 0.0);
+  if (args.value("--playback-duration")) options.playback_duration = args.get("--playback-duration", 0.0);
+  options.start_paused = args.flag("--start-paused");
+  options.quiet = true;  // 상태 줄이 말한다
   options.topics = split_commas(args.get("--topics"));  // --remap 을 줘도 파일의 이름으로 고른다
   for (const auto& rule : split_commas(args.get("--remap"))) {
     const auto at = rule.find(":=");
     if (at == std::string::npos || at == 0 || at + 2 == rule.size()) {
-      std::fprintf(stderr, "srf: --remap 은 old:=new 꼴이어야 한다: '%s'\n", rule.c_str());
+      std::fprintf(stderr, "srf: --remap needs old:=new, got '%s'\n", rule.c_str());
       return 2;
     }
     options.remap.emplace(rule.substr(0, at), rule.substr(at + 2));
   }
+
+  // --port: 자기가 문을 연다. --server 를 따로 주지 않으면 아무 데도 붙지 않는다 (SRF_SERVER 도 보지 않는다: 모르는 새 로봇에 재생하지 않게)
+  const bool opens = args.value("--port").has_value();
+  const std::string server = !opens || args.value("--server") ? server_address(args) : std::string();
+  srf_engine::Context::Options context_options;
+  context_options.name = context_options.network.name = "srf_bag_play";
+  auto& network = context_options.network;
+  if (opens) {
+    const int port = args.get("--port", 0);
+    if (port < 1 || port > 65535) throw std::invalid_argument("--port must be 1 to 65535, got " + std::to_string(port));
+    network.port = static_cast<std::uint16_t>(port);
+    network.host = args.get("--host", "0.0.0.0");
+  }
+  const auto known = add_keys(args, network, opens);
+  if (!server.empty()) network.servers.emplace_back(server, server_key(args, known, server));
+
   std::atomic<bool> connected{false};
   options.start_when = [&] { return connected.load(); };
-  auto player = std::make_unique<srf::bag::Player>(options);
-  auto* player_ptr = player.get();
-  srf_engine::App app(nullptr, peer_options(args, "srf_bag_play"), srf_engine::extensions(std::move(player)));
-  if (!wait_connected(app.context(), robot)) {
-    return 1;
+  auto owned = std::make_unique<srf::bag::Player>(options);
+  auto& player = *owned;
+  srf_engine::App app(nullptr, context_options, srf_engine::extensions(std::move(owned)));
+  print_start(player, options);
+  if (!server.empty()) {
+    if (!wait_connected(app.context(), server)) return 1;
+    std::fprintf(stderr, "Attached to %s\n", server.c_str());
   }
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));  // 상대의 구독 목록을 받을 시간
-  connected = true;
-  std::fprintf(stderr, "playing %zu file(s) → %s (rate %.2f%s)\n", options.paths.size(), robot.c_str(), options.rate,
-               options.loop ? ", loop" : "");
-  while (!g_stop.load() && !player_ptr->wait_finished(0.2)) {
-    std::fprintf(stderr, "\r  played %llu   ", static_cast<unsigned long long>(player_ptr->played()));
+  if (opens) std::fprintf(stderr, "Listening on %s:%u%s\n", network.host.c_str(), static_cast<unsigned>(app.context().peer_network()->port()), network.security ? "" : ", security off: any app can connect");
+
+  const bool closed = opens && server.empty() && network.security && network.clients.empty();
+  const std::string waiting_for = closed ? "nobody can connect: add the app to network.clients or use --security off"
+                                  : opens ? "listening on port " + std::to_string(app.context().peer_network()->port()) + ", starts when an app connects" : "for the topic list of " + server;
+  Keys keys;
+  StatusLine line(keys.active() ? std::vector<std::string>{"Space pause", "→ next", "↑↓ rate", "Ctrl+C quit"} : std::vector<std::string>{"Ctrl+C quit"});
+  std::optional<Clock::time_point> first_peer;
+  auto counted_at = Clock::now();
+  std::uint64_t counted = 0;
+  double per_second = 0.0;
+  const auto show = [&] {
+    const auto status = player.status();
+    std::set<std::string> apps;
+    for (const auto& peer : app.context().peer_network()->peers()) apps.insert(peer.name);
+    if (const double passed = std::chrono::duration<double>(Clock::now() - counted_at).count(); passed >= 1.0) {
+      per_second = static_cast<double>(status.played - counted) / passed;
+      counted = status.played;
+      counted_at = Clock::now();
+    }
+    using srf::bag::PlayerState;
+    const std::string who = apps.empty() ? "" : "| " + std::to_string(apps.size()) + (apps.size() == 1 ? " app: " : " apps: ") + joined({apps.begin(), apps.end()});
+    if (status.state == PlayerState::Waiting) {
+      const bool delayed = status.delay_left > 0.0;
+      return line.show(delayed ? "delay" : "waiting", {"… Waiting", delayed ? "starts in " + clock_text(status.delay_left + 0.9) : waiting_for, who});
+    }
+    const char* name = status.state == PlayerState::Paused ? "⏸ Paused" : status.state == PlayerState::Finished ? "■ Finished" : "▶ Playing";
+    const double length = status.end - status.start, at = status.time - status.start, part = length > 0.0 ? at / length : 1.0;
+    char rate[24];
+    std::snprintf(rate, sizeof(rate), "%.1fx", status.rate);
+    line.show(name, {name, clock_text(at) + " / " + clock_text(length), bar_text(part) + " " + std::to_string(static_cast<int>(part * 100.0)) + "%", rate,
+                     status.loop ? "loop " + std::to_string(status.loops + 1) : "", who, "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s"});
+  };
+  while (!g_stop.load() && !player.wait_finished(0.05)) {
+    if (!first_peer && !app.context().peer_network()->peers().empty()) first_peer = Clock::now();
+    if (first_peer && Clock::now() - *first_peer > std::chrono::milliseconds(300)) connected = true;  // 상대의 구독 목록을 받을 시간
+    for (auto key = keys.read(); key != Keys::None; key = keys.read()) {
+      if (key == Keys::Space) player.toggle_paused();
+      if (key == Keys::Right) player.play_next();
+      if (key == Keys::Up) player.set_rate(player.get_rate() + 0.1);  // rosbag2_player 와 같은 폭
+      if (key == Keys::Down) player.set_rate(std::max(0.1, player.get_rate() - 0.1));
+    }
+    show();
   }
-  std::fprintf(stderr, "\n");
+  show();
   std::this_thread::sleep_for(std::chrono::milliseconds(200));  // 마지막 프레임이 나가도록
   app.shutdown();
   return 0;

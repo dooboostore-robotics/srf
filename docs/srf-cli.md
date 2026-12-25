@@ -332,7 +332,7 @@ Record, replay, summary, export and report are documented with their options in 
 | Command | Options |
 |---|---|
 | `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`--output` instead of `-o`) |
-| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--remap old:=new,...` |
+| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
 | `bag report FILE...` | `-o report.html` (default `report.html`) |

@@ -5,6 +5,7 @@
 #include "srf_engine/util/env.hpp"
 
 #include <cctype>
+#include <utility>
 
 namespace srf::cli {
 
@@ -58,7 +59,7 @@ srf_engine::Context::Options peer_options(const srf_engine::Args& args, const st
   return options;
 }
 
-std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network) {
+std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network, bool opens) {
   network.secret_key = srf_engine::net::key_argument(args);
   for (const auto& entry : args.values("--app-key")) {
     const auto mark = entry.find("=srf-");  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
@@ -68,6 +69,11 @@ std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, 
   if (const auto key = args.value("--server-key")) (void)srf_engine::net::parse_public_key(*key, "--server-key");
   const auto path = args.value("--config");
   const auto config = path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig();
+  if (opens) {
+    config.add_network(network, srf_engine::net::security_argument(args));
+    network.trust_known_apps = true;  // --server 로 붙은 곳에도 낸다
+    return std::exchange(network.servers, {});
+  }
   config.add_tool_network(network, false, args.value("--server-key") ? std::optional<bool>(true) : std::nullopt);  // 붙기만 하는 명령: 준 열쇠가 있으면 보안 켬, 하나도 없으면 끔
   network.clients.clear();  // 그 파일의 App 이 받는 것이지 이 명령이 받는 것이 아니다
   network.trust_known_apps = true;

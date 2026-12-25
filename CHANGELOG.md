@@ -9,6 +9,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `srf bag play`: pause, step, rate and seek with keys (Space, →, ↑ ↓) and with the services of ROS 2's `rosbag2_player`; `--delay`, `--start-paused`, `--playback-duration`; the state on the latched topic `rosbag2_player/status`.
+- `srf bag play real/=a.mcap sim/=b.mcap`: recordings side by side, each under its own topic name.
+- `srf bag play --port PORT`: the player opens a port and apps attach to it, as to a robot.
+- `srf bag play` and `srf bag record` show their state on a line that stays at the bottom of the terminal.
 - Who sent a message: `srf topic info -v` and `srf app info` show each node's class, `srf topic echo -i` (`--include-message-info`, as in ROS 2) prints App, node and class before each message, and recordings keep them per channel (`srf bag info -v`). Older recordings still read.
 - `srf param list | get | set`: parameters of a node, with the words of `ros2 param`; also switches topics off and on (`enable_<topic>`).
 - `srf app list | info | graph`: the Apps on the network and behind them, with or without `--server`. Apps are chosen with `name`, `name#id`, `'#id'` or `'/regex/'`; options that take Apps (`--app`, `--relay-filter`, `--app-key`) are repeated for several, commas do not split.
@@ -28,6 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - The App to attach to is `--server HOST:PORT` and `SRF_SERVER` (were `--robot` and `SRF_ROBOT`).
+- `srf bag play --start-offset` publishes the last latched values (`map`, `tf_static`) of the part it skips. Before, they were lost.
 - Tokens are gone (`--token`, `--token-file`, `--app-token-file`, `SRF_TOKEN`): each App has a key pair. The old options are errors.
 - Recording everything (`srf bag record -a`, or `Recorder` with no topic list) leaves out the robot terminal's `system/terminal/*`, which can carry typed passwords. Name them to record them.
 - `srf topic echo` prints the contents of every message type as YAML with `---` after each message (`ros2 topic echo`), not only `rosout` and String. Arrays longer than 128 are cut and show their length, image and point cloud bytes show only their size. New options: `--once`, `--field a.b`, `--full-length`.

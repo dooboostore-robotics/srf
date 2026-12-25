@@ -55,7 +55,9 @@ tests/test_bag.cpp
 | `srf bag record scan odom tf -o FILE` | Only the selected topics |
 | `--duration 10m` | Record for a fixed time (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
-| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning (latched messages in the skipped part are not published either) |
+| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning (the last latched value of each publisher in the skipped part, such as `map` and `tf_static`, is published first) |
+| `--playback-duration SEC`, `--delay SEC`, `--start-paused` | Play only this much of the recording, wait before starting, start paused |
+| `srf bag play FILE --port 9000` | Open a port instead of attaching to an app: [Play as a server](#play-as-a-server) |
 | `--remap old:=new,old2:=new2` | Publish recorded topics under other names (`--topics` still takes the names in the file) |
 | `--compress` | Compress with zstd chunks (when this build has libzstd) |
 | `--max-size 500M`, `--max-duration 10m` | Split files: `run1_0.mcap`, `run1_1.mcap` … The most recent latched messages (`map`, `tf_static`) are rewritten at the start of each new file, so any single file can be replayed on its own |
@@ -67,6 +69,56 @@ tests/test_bag.cpp
 | `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
 Common options: `--server HOST:PORT` (default: env var `SRF_SERVER`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for an App that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
+
+## Controlling the replay
+
+In a terminal the two lines at the bottom show where the replay is; logs scroll above them. Piped into a file, the state is printed as a normal line when it changes and every 10 seconds.
+
+```text
+20261223-134922-G.mcap: 00:26, 11 topics
+Listening on 127.0.0.1:9561, security off: any app can connect
+▶ Playing  00:06 / 00:26  [███░░░░░░░░░] 25%  1.2x  | 1 app: srf_topic  | 209 msg/s
+Space pause · → next · ↑↓ rate · Ctrl+C quit
+```
+
+| Key | Service (`rosbag2_interfaces/srv/…`) | What it does |
+|---|---|---|
+| Space | `rosbag2_player/pause`, `resume`, `toggle_paused`, `is_paused` | Pause and go on |
+| → | `rosbag2_player/play_next` | While paused, publish one message |
+| ↑ ↓ | `rosbag2_player/set_rate`, `get_rate` | Rate ±0.1 |
+| | `rosbag2_player/seek` | Go to a recorded time (seconds). The last latched values up to that time are published first; while paused, also the last value of every other topic, so the screen shows that moment |
+
+- The names are those of ROS 2's `rosbag2_player`. The types are in `srf/bag/rosbag2_interfaces.hpp` (header only; a caller in another process calls `register_codecs()` once).
+- The state is the latched topic `rosbag2_player/status` (a String with JSON: `state`, `time`, `start`, `end`, `rate`, `delay_left`, `loop`, `loops`, `played`), on every change and once a second. ROS 2 has no such topic.
+- **Commands are not published by a seek or by `--start-offset`**, so moving in the recording never moves a robot. A topic counts as a command when its type is Twist, or when a word of its name (split at `/` and `_`) is `cmd`, `command`, `goal`, `target`, `setpoint`, `trajectory`, `teleop`, `jog`, `limit`, `initialpose`, `play` or `terminal`, unless the name ends in `status` (`srf::bag::is_command`). Playing on and → do publish them.
+- Pausing stops the messages, it does not publish a stop. A robot that was receiving `cmd_vel` stops by its own timeout (0.5 s in `diff_drive_controller` and `velocity_smoother`); an arm stays at the last command.
+- Going back less than 10 seconds: the Qt and terminal viewers keep the newer TF until the replay reaches that time again, so the robot stands at the later place meanwhile.
+- A seek reads the file up to that time, which takes a few seconds in a recording of several GB.
+
+## Recordings side by side
+
+Several files are normally one recording that was split. A name in front (`PREFIX/=FILE`) makes them separate recordings that play at the same time, each with its topics under that name:
+
+```bash
+srf bag play real/=run1.mcap sim/=run2.mcap --port 9000 --config player.yaml   # real/joint_states, sim/joint_states …
+```
+
+- Recordings of the same time keep their times. One whose time does not overlap the first (another day, or a simulation that starts at 0) is moved so that both start together; the time inside its messages (`header.stamp`) stays as recorded.
+- `--topics` and `--remap` take the names in the files; the prefix comes in front of the result.
+- ROS 2 plays several bags with `-i` but has no name per bag.
+
+## Play as a server
+
+`--port` makes `srf bag play` the app that others attach to, like a robot. It starts when the first app attaches.
+
+```bash
+srf bag play run1.mcap --port 9000 --config player.yaml     # network.clients in player.yaml: who may attach
+srf bag play run1.mcap --port 9000 --security off           # anyone may attach (a network you trust)
+```
+
+- `--host` · `--config` · `--key-file` · `--security` are the same as for `srf app run router`. Security is on by default, and with no `network.clients` nobody can attach.
+- With `--port` it attaches nowhere, not even to `SRF_SERVER`. Give `--server` as well to do both.
+- **Recorded commands are played too** (`cmd_vel`, `arm_joint_command` …), and a real robot that receives them moves. `srf bag play` prints a warning when the recording has them; where a real robot is attached, choose with `--topics`.
 
 ## Using it with ROS 2 — `srf_bag_to_ros2`
 
@@ -144,7 +196,7 @@ srf_engine::App app(make_slam_nodes, sim_time_options, srf_engine::extensions(st
 p->wait_finished();
 ```
 
-Other options: `rate`, `start_offset`, `loop`, `remap`, `paths` (split files on one timeline), `start_when` (wait until this returns true), `quiet`.
+Other options: `prefixes` (file → name in front of its topics), `rate`, `delay`, `start_offset`, `playback_duration`, `start_paused`, `loop`, `remap`, `paths` (split files on one timeline), `start_when` (wait until this returns true), `quiet`. `pause`, `resume`, `set_rate`, `play_next`, `seek` and `status` can be called from any thread. With `drive_clock` the clock stops while paused, and because simulated time does not go back, `seek` only goes forward and `loop` is refused.
 
 Node code stays the same; it receives recorded data instead of live sensors. With the inline executor and simulated time, every run executes in the same order with the same result, faster than real time.
 

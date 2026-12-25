@@ -260,6 +260,7 @@ srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # record (MCAP; all bu
 srf bag info run1.mcap                                   # analyze
 srf bag play run1.mcap --server 127.0.0.1:9000            # replay
 srf bag play run1.mcap --remap scan:=scan_old            # replay under another name
+srf bag play run1.mcap --port 9000 --config player.yaml  # apps attach to the player, as to a robot
 srf bag export run1.mcap --format csv -o out/            # export (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # summary report
 ```

@@ -55,7 +55,9 @@ tests/test_bag.cpp
 | `srf bag record scan odom tf -o FILE` | 고른 토픽만 |
 | `--duration 10m` | 정한 시간만 녹화한다 (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | 원래 시간 간격과 원래 QoS로 재생한다 (늦게 붙은 쪽도 latched인 `map`, `tf_static`을 받는다) |
-| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | 재생 속도, 되풀이, 토픽 고르기, 앞부분 건너뛰기 (건너뛴 부분의 latched 메시지도 나오지 않는다) |
+| `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | 재생 속도, 되풀이, 토픽 고르기, 앞부분 건너뛰기 (건너뛴 부분의 마지막 latched 값, 예를 들어 `map`과 `tf_static`은 낸 곳마다 하나씩 먼저 낸다) |
+| `--playback-duration SEC`, `--delay SEC`, `--start-paused` | 녹화의 이만큼만 재생, 시작 전에 기다리기, 멈춘 채로 시작 |
+| `srf bag play FILE --port 9000` | 앱에 붙는 대신 문을 연다: [서버로 재생하기](#서버로-재생하기) |
 | `--remap old:=new,old2:=new2` | 녹화된 토픽을 다른 이름으로 낸다 (`--topics`에는 여전히 파일 안의 이름을 쓴다) |
 | `--compress` | zstd 묶음으로 압축한다 (이 빌드에 libzstd가 있을 때) |
 | `--max-size 500M`, `--max-duration 10m` | 파일을 나눈다: `run1_0.mcap`, `run1_1.mcap` … 새 파일마다 맨 앞에 가장 최근 latched 메시지(`map`, `tf_static`)를 다시 써서, 파일 하나만으로도 재생할 수 있다 |
@@ -67,6 +69,56 @@ tests/test_bag.cpp
 | `srf bag report FILE... -o report.html` | 한 쪽짜리 요약 보고서: 토픽 표, 초당 메시지 그래프, 빈 구간, 경고 / 오류 로그, odom 궤적 |
 
 공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
+
+## 재생 조작하기
+
+터미널에서는 맨 아래 두 줄이 지금 어디를 재생하는지 보여 주고, 로그는 그 위로 흐른다. 파일로 넘기면 상태가 바뀔 때와 10초마다 보통 한 줄로 찍힌다.
+
+```text
+20261223-134922-G.mcap: 00:26, 11 topics
+Listening on 127.0.0.1:9561, security off: any app can connect
+▶ Playing  00:06 / 00:26  [███░░░░░░░░░] 25%  1.2x  | 1 app: srf_topic  | 209 msg/s
+Space pause · → next · ↑↓ rate · Ctrl+C quit
+```
+
+| 키 | 서비스 (`rosbag2_interfaces/srv/…`) | 하는 일 |
+|---|---|---|
+| Space | `rosbag2_player/pause`, `resume`, `toggle_paused`, `is_paused` | 멈추고 이어서 재생한다 |
+| → | `rosbag2_player/play_next` | 멈춘 채 메시지 하나만 낸다 |
+| ↑ ↓ | `rosbag2_player/set_rate`, `get_rate` | 배속 ±0.1 |
+| | `rosbag2_player/seek` | 녹화된 시각(초)으로 옮긴다. 그때까지의 마지막 latched 값을 먼저 낸다. 멈춰 있으면 다른 토픽의 마지막 값도 하나씩 내서 화면이 그 순간을 보여 준다 |
+
+- 이름은 ROS 2의 `rosbag2_player`와 같다. 타입은 `srf/bag/rosbag2_interfaces.hpp`에 있다(헤더만 쓰면 되고, 다른 프로세스에서 부르는 쪽은 `register_codecs()`를 한 번 부른다).
+- 상태는 latched 토픽 `rosbag2_player/status`로 바뀔 때마다, 그리고 1초마다 나온다(JSON이 든 String: `state`, `time`, `start`, `end`, `rate`, `delay_left`, `loop`, `loops`, `played`). ROS 2에는 이런 토픽이 없다.
+- **옮길 때와 `--start-offset`으로 건너뛸 때 명령은 내지 않는다.** 녹화 안에서 자리를 옮긴 것만으로 로봇이 움직이지 않는다. 타입이 Twist이거나, 이름의 낱말(`/`와 `_`로 나눈 것)에 `cmd`, `command`, `goal`, `target`, `setpoint`, `trajectory`, `teleop`, `jog`, `limit`, `initialpose`, `play`, `terminal`이 있으면 명령으로 본다. `status`로 끝나는 이름은 아니다(`srf::bag::is_command`). 이어서 재생할 때와 →로 하나씩 낼 때는 명령도 나간다.
+- 멈추면 메시지가 끊길 뿐 정지 명령을 내지는 않는다. `cmd_vel`을 받던 로봇은 자기 제한 시간(`diff_drive_controller`와 `velocity_smoother`는 0.5초)이 지나면 선다. 팔은 마지막 명령의 자세로 있다.
+- 10초보다 짧게 뒤로 가면 Qt와 터미널 뷰어는 재생이 그 시각에 다시 이를 때까지 더 새로운 TF를 쓴다. 그동안 로봇이 나중 자리에 서 있다.
+- 옮길 때는 그 시각까지 파일을 읽는다. 몇 GB짜리 녹화에서는 몇 초 걸린다.
+
+## 녹화 여럿을 나란히
+
+파일을 여럿 주면 보통은 나눠 녹화한 하나로 본다. 앞에 이름을 붙이면(`PREFIX/=FILE`) 서로 다른 녹화로 보고 동시에 재생하며, 토픽은 저마다 그 이름 아래에 나온다:
+
+```bash
+srf bag play real/=run1.mcap sim/=run2.mcap --port 9000 --config player.yaml   # real/joint_states, sim/joint_states …
+```
+
+- 같은 때의 녹화는 시각을 그대로 둔다. 첫 녹화와 때가 겹치지 않는 녹화(다른 날, 또는 0에서 시작하는 시뮬레이션)는 같이 시작하도록 옮긴다. 메시지 안의 시각(`header.stamp`)은 녹화된 그대로다.
+- `--topics`와 `--remap`에는 파일 안의 이름을 쓴다. 앞이름은 그 결과 앞에 붙는다.
+- ROS 2는 `-i`로 여러 bag을 재생하지만 bag마다 이름을 붙이는 것은 없다.
+
+## 서버로 재생하기
+
+`--port`를 주면 `srf bag play`가 로봇처럼 다른 앱이 붙는 앱이 된다. 첫 앱이 붙으면 시작한다.
+
+```bash
+srf bag play run1.mcap --port 9000 --config player.yaml     # player.yaml 의 network.clients: 붙어도 되는 앱
+srf bag play run1.mcap --port 9000 --security off           # 누구나 붙는다 (믿을 수 있는 네트워크에서만)
+```
+
+- `--host` · `--config` · `--key-file` · `--security`는 `srf app run router`와 같다. 보안은 기본으로 켜져 있고, `network.clients`가 없으면 아무도 붙지 못한다.
+- `--port`를 주면 아무 데도 붙지 않는다. `SRF_SERVER`도 보지 않는다. 둘 다 하려면 `--server`를 같이 준다.
+- **녹화된 명령도 함께 나간다**(`cmd_vel`, `arm_joint_command` 등). 받은 실물 로봇은 움직인다. 녹화에 명령이 있으면 `srf bag play`가 경고를 찍는다. 실물 로봇이 붙는 곳에서는 `--topics`로 골라 재생한다.
 
 ## ROS 2와 같이 쓰기 — `srf_bag_to_ros2`
 
@@ -144,7 +196,7 @@ srf_engine::App app(make_slam_nodes, sim_time_options, srf_engine::extensions(st
 p->wait_finished();
 ```
 
-다른 옵션: `rate`, `start_offset`, `loop`, `remap`, `paths`(나눈 파일을 한 시간축으로), `start_when`(이것이 true를 돌려줄 때까지 기다림), `quiet`.
+다른 옵션: `prefixes`(파일 → 그 토픽들의 앞이름), `rate`, `delay`, `start_offset`, `playback_duration`, `start_paused`, `loop`, `remap`, `paths`(나눈 파일을 한 시간축으로), `start_when`(이것이 true를 돌려줄 때까지 기다림), `quiet`. `pause`, `resume`, `set_rate`, `play_next`, `seek`, `status`는 어느 스레드에서나 부른다. `drive_clock`이면 멈춘 동안 시계도 멈춘다. 시뮬레이션 시간은 되돌릴 수 없어서 `seek`는 앞으로만 가고 `loop`는 거절된다.
 
 노드 코드는 그대로다. 진짜 센서 대신 녹화된 데이터를 받을 뿐이다. inline executor와 시뮬레이션 시간을 쓰면 매번 같은 차례로 돌아 같은 결과가 나오고, 실제 시간보다 빠르다.
 

@@ -332,7 +332,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 | 명령 | 옵션 |
 |---|---|
 | `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`-o` 대신 `--output`) |
-| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--remap old:=new,...` |
+| `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
 | `bag report FILE...` | `-o report.html` (기본 `report.html`) |

@@ -33,7 +33,7 @@ flowchart LR
 ## Threads
 
 - **Recorder**: the publishing thread only puts a pointer to the message into a queue. One writer thread encodes the messages and writes the file.
-- **Player**: one thread reads the file, waits for the time of each message and publishes it. It starts after the nodes have been created.
+- **Player**: one thread reads the file, waits for the time of each message and publishes it. It starts after the nodes have been created. `pause`, `seek` and the others only set what that thread does next, so they return at once.
 - **The commands**: their own code runs on the main thread; receiving messages is the engine's work.
 
 ## Flow

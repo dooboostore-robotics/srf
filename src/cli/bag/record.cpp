@@ -1,4 +1,5 @@
 #include "../common.hpp"
+#include "../terminal.hpp"
 #include "srf/bag/recorder.hpp"
 
 namespace srf::cli {
@@ -29,7 +30,11 @@ int bag_record(const srf_engine::Args& args) {
   const auto topics = args.positional();
   const std::set<std::string> wanted(topics.begin(), topics.end());
   std::map<std::string, std::shared_ptr<srf_engine::detail::SubscriptionBase>> subscriptions;
+  StatusLine line({"Ctrl+C stop"});
   const auto start = Clock::now();
+  auto counted_at = start;
+  std::uint64_t counted = 0;
+  double per_second = 0.0;
   auto last_refresh = Clock::time_point{};
   while (!g_stop.load()) {
     if (Clock::now() - last_refresh > std::chrono::seconds(1)) {
@@ -47,15 +52,21 @@ int bag_record(const srf_engine::Args& args) {
     }
     const auto stats = recorder_ptr->stats();
     const double elapsed = std::chrono::duration<double>(Clock::now() - start).count();
-    std::fprintf(stderr, "\r  %5.0fs  topics %zu  messages %llu  %s  dropped %llu   ", elapsed, subscriptions.size(),
-                 static_cast<unsigned long long>(stats.recorded), human_bytes(static_cast<double>(stats.bytes)).c_str(),
-                 static_cast<unsigned long long>(stats.dropped));
+    if (const double passed = std::chrono::duration<double>(Clock::now() - counted_at).count(); passed >= 1.0) {
+      per_second = static_cast<double>(stats.recorded - counted) / passed;
+      counted = stats.recorded;
+      counted_at = Clock::now();
+    }
+    std::error_code ignored;
+    const auto space = std::filesystem::space(std::filesystem::absolute(path).parent_path(), ignored);
+    line.show("recording", {"● Recording", clock_text(elapsed) + (duration > 0.0 ? " / " + clock_text(duration) : ""), human_bytes(static_cast<double>(stats.bytes)),
+                            "| " + std::to_string(subscriptions.size()) + " topics", "| " + grouped(static_cast<unsigned long long>(per_second)) + " msg/s", "| dropped " + grouped(stats.dropped),
+                            ignored ? "" : "| " + human_bytes(static_cast<double>(space.available)) + " free"});
     if (duration > 0.0 && elapsed >= duration) {
       break;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
   }
-  std::fprintf(stderr, "\n");
   app.shutdown();
   return 0;
 }

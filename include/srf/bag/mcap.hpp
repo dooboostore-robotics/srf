@@ -99,6 +99,14 @@ struct Message {
   std::vector<std::uint8_t> data;
 };
 
+// 파일 끝의 요약: 다 읽지 않고 길이와 토픽을 안다. 요약이 없으면 (녹화 중 꺼졌다) 처음부터 읽어 센다.
+struct Summary {
+  std::uint64_t start = 0, end = 0;  // log_time, ns
+  std::uint64_t messages = 0;
+  std::vector<Channel> channels;     // 메시지가 있는 것만
+};
+[[nodiscard]] Summary summary_of(const std::string& path);  // MCAP이 아니면 std::runtime_error
+
 // 앞에서부터 차례로 읽는다. 압축 안 된 청크와 zstd 청크를 읽는다 (zstd는 이 빌드에 있을 때만).
 class Reader {
  public:
@@ -114,6 +122,9 @@ class Reader {
   [[nodiscard]] bool skipped_chunks() const { return skipped_chunks_; }  // 풀 수 없는 압축 청크를 건너뛰었다
 
  private:
+  friend Summary summary_of(const std::string& path);
+  bool read_summary(Summary& out);  // 요약이 없거나 깨졌으면 false
+
   // 레코드 하나를 처리한다. 메시지면 message를 채우고 true.
   bool handle(std::uint8_t opcode, const std::uint8_t* data, std::size_t size, Message& message);
   void open_chunk(const std::uint8_t* data, std::size_t size);

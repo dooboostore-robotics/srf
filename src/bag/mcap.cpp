@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <set>
 #include <stdexcept>
 
 #ifdef SRF_BAG_HAS_ZSTD
@@ -417,6 +418,54 @@ bool Reader::handle(std::uint8_t opcode, const std::uint8_t* data, std::size_t s
   message.channel = &channel->second;
   message.data.assign(data + cursor.at, data + size);
   return true;
+}
+
+bool Reader::read_summary(Summary& out) {
+  std::uint8_t tail[9 + 20 + 8];  // Footer 레코드 + 끝 magic
+  if (std::fseek(file_, -static_cast<long>(sizeof(tail)), SEEK_END) != 0 || std::fread(tail, 1, sizeof(tail), file_) != sizeof(tail) ||
+      tail[0] != kFooter || std::memcmp(tail + sizeof(tail) - sizeof(kMagic), kMagic, sizeof(kMagic)) != 0) return false;
+  const std::uint64_t at = Cursor{tail + 9, 8}.uint(8);
+  if (at == 0 || std::fseek(file_, static_cast<long>(at), SEEK_SET) != 0) return false;
+  for (;;) {
+    std::uint8_t prefix[9];
+    if (std::fread(prefix, 1, sizeof(prefix), file_) != sizeof(prefix)) return false;
+    const auto length = static_cast<std::size_t>(Cursor{prefix + 1, 8}.uint(8));
+    if (prefix[0] == kFooter || length > (1U << 28)) return false;
+    body_.resize(length);
+    if (std::fread(body_.data(), 1, length, file_) != length) return false;
+    Message unused;
+    if (prefix[0] == kSchema || prefix[0] == kChannel) (void)handle(prefix[0], body_.data(), length, unused);
+    if (prefix[0] != kStatistics) continue;
+    Cursor cursor{body_.data(), length};
+    out.messages = cursor.uint(8);
+    cursor.at += 2 + 4 * 4;  // schema · channel · attachment · metadata · chunk 수
+    out.start = cursor.uint(8);
+    out.end = cursor.uint(8);
+    const std::size_t counts_end = static_cast<std::size_t>(cursor.uint(4)) + cursor.at;
+    while (cursor.ok && cursor.at < counts_end) {
+      const auto id = static_cast<std::uint16_t>(cursor.uint(2));
+      const std::uint64_t count = cursor.uint(8);
+      if (const auto channel = channels_.find(id); count > 0 && channel != channels_.end()) out.channels.push_back(channel->second);
+    }
+    return cursor.ok;
+  }
+}
+
+Summary summary_of(const std::string& path) {
+  Reader reader(path);
+  Summary out;
+  if (reader.read_summary(out)) return out;
+  out = {};
+  reader.rewind();
+  Message message;
+  std::set<std::uint16_t> seen;
+  while (reader.next(message)) {
+    out.start = out.messages == 0 ? message.log_time : std::min(out.start, message.log_time);
+    out.end = std::max(out.end, message.log_time);
+    ++out.messages;
+    if (seen.insert(message.channel->id).second) out.channels.push_back(*message.channel);
+  }
+  return out;
 }
 
 bool Reader::next(Message& message) {

@@ -1,16 +1,25 @@
+#include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <memory>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../src/cli/bag/summary.hpp"
+#include "../src/cli/terminal.hpp"
 #include "srf_engine/app.hpp"
 #include "srf/bag/mcap.hpp"
 #include "srf/bag/player.hpp"
 #include "srf/bag/recorder.hpp"
+#include "srf/bag/rosbag2_interfaces.hpp"
 #include "srf_engine/time/time.hpp"
+#include "srf_engine/net/topic_codec.hpp"
 #include "test_framework.hpp"
 
 namespace {
@@ -358,4 +367,352 @@ SRF_TEST(bag_without_origin_metadata_still_reads) {  // 이 칸이 없던 때의
   CHECK_EQ(std::uint64_t{1}, summary.total);
   CHECK(summary.topics[0].origins.size() == 1 && summary.topics[0].origins[0].app.empty());
   std::filesystem::remove(path);
+}
+
+namespace {
+
+void put(srf::bag::Writer& writer, std::uint16_t channel, double time, const std::string& text) {
+  const srf_engine::msgs::String message{text};
+  srf_engine::net::RpcWriter out;
+  srf_engine::net::find_topic_type(std::type_index(typeid(srf_engine::msgs::String)))->encode(out, &message);
+  const auto ns = static_cast<std::uint64_t>(std::llround(time * 10.0)) * 100'000'000U;
+  writer.write(channel, ns, ns, out.data.data(), out.data.size());
+}
+
+// 100 ~ 110 초: tick 이 1초마다 (0 ~ 10), map 은 101 (old) · 103 (new) · 107 (late), tf_static 은 App 둘이 하나씩
+std::string write_ten_seconds(const std::string& name) {
+  const std::string path = temp_path(name);
+  srf::bag::Writer writer(path);
+  const srf::bag::Metadata latched{{"srf.qos.depth", "1"}, {"srf.qos.durability", "transient_local"}};
+  auto a = latched, b = latched;
+  a["srf.app_id"] = "a";
+  b["srf.app_id"] = "b";
+  const auto tick = writer.add_channel("tick", "std_msgs/String", {{"srf.qos.depth", "keep_all"}});
+  const auto map = writer.add_channel("map", "std_msgs/String", latched);
+  const auto left = writer.add_channel("tf_static", "std_msgs/String", a);
+  const auto right = writer.add_channel("tf_static", "std_msgs/String", b);
+  for (int i = 0; i <= 10; ++i) {
+    put(writer, tick, 100.0 + i, std::to_string(i));
+    if (i == 0) put(writer, left, 100.1, "left");
+    if (i == 0) put(writer, right, 100.2, "right");
+    if (i == 1) put(writer, map, 101.0, "old");
+    if (i == 3) put(writer, map, 103.0, "new");
+    if (i == 7) put(writer, map, 107.0, "late");
+  }
+  return path;
+}
+
+// 재생하는 App 하나와 받은 것 ("토픽=값")
+struct Playing {
+  explicit Playing(srf::bag::PlayerOptions options, srf_engine::Context::Options context = {}) {
+    options.quiet = true;
+    auto owned = std::make_unique<srf::bag::Player>(options);
+    player = owned.get();
+    app = std::make_unique<srf_engine::App>(
+        [this](srf_engine::Context& ctx) {
+          std::vector<std::unique_ptr<srf_engine::Node>> nodes;
+          auto node = std::make_unique<srf_engine::Node>(ctx, "listener");
+          for (const char* topic : {"tick", "map", "tf_static"})
+            node->subscribe<srf_engine::msgs::String>(topic, [this, topic](const srf_engine::msgs::String& m) {
+              const std::lock_guard<std::mutex> lock(mutex);
+              got.push_back(std::string(topic) + "=" + m.data);
+            }, srf_engine::QOS_KEEP_ALL);
+          nodes.push_back(std::move(node));
+          return nodes;
+        },
+        context, srf_engine::extensions(std::move(owned)));
+  }
+  ~Playing() { app->shutdown(); }
+  std::string all() {  // 받은 차례대로
+    const std::lock_guard<std::mutex> lock(mutex);
+    std::string out;
+    for (const auto& item : got) out += (out.empty() ? "" : " ") + item;
+    return out;
+  }
+  void clear() {
+    const std::lock_guard<std::mutex> lock(mutex);
+    got.clear();
+  }
+  std::mutex mutex;
+  std::vector<std::string> got;
+  srf::bag::Player* player = nullptr;
+  std::unique_ptr<srf_engine::App> app;
+};
+
+bool eventually(const std::function<bool()>& condition) {
+  for (int i = 0; i < 300; ++i) {
+    if (condition()) return true;
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  return condition();
+}
+
+}  // namespace
+
+SRF_TEST(bag_start_offset_publishes_the_last_latched_values_first) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("offset.mcap");
+  options.start_offset = 8.5;
+  options.as_fast_as_possible = true;
+  Playing playing(options);
+  CHECK(playing.player->wait_finished(5.0));
+  CHECK_EQ(std::string("tf_static=left tf_static=right map=late tick=9 tick=10"), playing.all());
+  std::vector<std::string> late;  // 늦게 온 구독자도 App 마다의 tf_static 을 다 받는다
+  playing.app->context().topics().subscribe<srf_engine::msgs::String>("tf_static", [&](const srf_engine::msgs::String& m) { late.push_back(m.data); },
+                                                                     srf_engine::QoS{10, srf_engine::Durability::TransientLocal});
+  CHECK(eventually([&] { return late.size() == 2; }));
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(bag_summary_knows_length_and_topics) {
+  const std::string path = write_ten_seconds("summary.mcap");
+  auto summary = srf::bag::summary_of(path);
+  CHECK_EQ(std::uint64_t{16}, summary.messages);
+  CHECK_EQ(std::size_t{4}, summary.channels.size());
+  CHECK_NEAR(100.0, static_cast<double>(summary.start) * 1e-9, 1e-6);
+  CHECK_NEAR(110.0, static_cast<double>(summary.end) * 1e-9, 1e-6);
+  std::filesystem::resize_file(path, std::filesystem::file_size(path) - 40);  // 요약이 잘린 녹화
+  summary = srf::bag::summary_of(path);
+  CHECK_EQ(std::uint64_t{16}, summary.messages);
+  CHECK_NEAR(110.0, static_cast<double>(summary.end) * 1e-9, 1e-6);
+  std::filesystem::remove(path);
+}
+
+SRF_TEST(bag_play_paused_steps_seeks_and_stops_the_clock) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("controls.mcap");
+  options.start_paused = true;
+  options.drive_clock = true;
+  auto clock = std::make_shared<srf_engine::SimulatedTimeSource>(0.0);
+  srf_engine::Context::Options context;
+  context.time_source = clock;
+  Playing playing(options, context);
+  auto& player = *playing.player;
+  CHECK(eventually([&] { return player.status().state == srf::bag::PlayerState::Paused; }));
+  CHECK_EQ(std::string(), playing.all());
+  CHECK(player.play_next());
+  CHECK(eventually([&] { return playing.all() == "tick=0"; }));
+
+  playing.clear();
+  CHECK(player.seek(105.5));  // 앞으로
+  CHECK(eventually([&] { return playing.all() == "tf_static=left tf_static=right map=new tick=5"; }));
+  CHECK(eventually([&] { return std::abs(clock->now() - 105.5) < 1e-6; }));
+  std::this_thread::sleep_for(std::chrono::milliseconds(150));
+  CHECK_NEAR(105.5, clock->now(), 1e-6);  // 멈춘 동안 시계도 멈춘다
+  CHECK_NEAR(105.5, player.status().time, 1e-6);
+  CHECK(player.play_next());
+  CHECK(eventually([&] { return playing.all() == "tf_static=left tf_static=right map=new tick=5 tick=6"; }));
+
+  CHECK(!player.seek(102.5));  // 시뮬레이션 시계는 되돌릴 수 없다
+  CHECK(!player.seek(111.0));
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(bag_play_seeks_back_and_goes_on) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("back.mcap");
+  options.start_paused = true;
+  options.start_offset = 8.0;
+  Playing playing(options);
+  auto& player = *playing.player;
+  CHECK(eventually([&] { return playing.all() == "tf_static=left tf_static=right map=late tick=7"; }));
+  playing.clear();
+  CHECK(player.seek(102.5));  // 뒤로: 그때의 map 은 old 다
+  CHECK(eventually([&] { return playing.all() == "tf_static=left tf_static=right map=old tick=2"; }));
+  CHECK_NEAR(102.5, player.status().time, 1e-6);
+  CHECK(!player.seek(99.0));
+
+  CHECK(player.set_rate(100.0));
+  CHECK(!player.set_rate(0.0));
+  playing.clear();
+  player.resume();
+  CHECK(!player.play_next());  // 멈춰 있을 때만
+  CHECK(player.wait_finished(5.0));
+  CHECK_EQ(std::string("tick=3 map=new tick=4 tick=5 tick=6 tick=7 map=late tick=8 tick=9 tick=10"), playing.all());
+  CHECK(!player.seek(105.0));  // 끝났다
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(bag_command_topics) {
+  for (const char* topic : {"cmd_vel", "cmd_vel_teleop", "pak/arm_joint_command", "goal_pose", "initialpose", "arm_servo/target", "trajectory_execution_event", "speed_limit", "system/terminal/in", "buzzer/play"})
+    if (!srf::bag::is_command(topic, "std_msgs/String")) CHECK_EQ(std::string("command"), std::string(topic));
+  for (const char* topic : {"joint_states", "map", "tf", "odom", "scan", "goal_status", "plan", "camera/color/image_raw", "commander", ""})
+    if (srf::bag::is_command(topic, "std_msgs/String")) CHECK_EQ(std::string("not a command"), std::string(topic));
+  CHECK(srf::bag::is_command("wheels", "geometry_msgs/Twist"));
+}
+
+// 멈춘 채 옮기면 토픽마다 그때의 마지막 값이 나온다. 명령은 나오지 않는다 (latched 여도, remap 으로 이름을 바꿔도)
+SRF_TEST(bag_play_paused_seek_shows_the_moment_without_commands) {
+  srf::bag::PlayerOptions options;
+  options.path = temp_path("still.mcap");
+  {
+    srf::bag::Writer writer(options.path);
+    const auto tick = writer.add_channel("tick", "std_msgs/String", {});
+    const auto command = writer.add_channel("arm_joint_command", "std_msgs/String", {});
+    const auto kept = writer.add_channel("goal_pose", "std_msgs/String", {{"srf.qos.depth", "1"}, {"srf.qos.durability", "transient_local"}});
+    const auto tf = writer.add_channel("tf", "tf2_msgs/TFMessage", {});
+    for (int i = 0; i <= 10; ++i) {
+      put(writer, tick, 100.0 + i, std::to_string(i));
+      put(writer, command, 100.0 + i, "go");
+      put(writer, kept, 100.0 + i, "there");
+      for (const char* child : {"base", "wheel"}) {  // 한 노드가 따로 낸다
+        srf_engine::msgs::TFMessage message;
+        message.transforms.resize(1);
+        message.transforms[0].child_frame_id = child;
+        srf_engine::net::RpcWriter out;
+        srf_engine::net::find_topic_type("tf2_msgs/TFMessage")->encode(out, &message);
+        writer.write(tf, static_cast<std::uint64_t>(100 + i) * 1'000'000'000U, 0, out.data.data(), out.data.size());
+      }
+    }
+  }
+  options.remap = {{"arm_joint_command", "map"}};  // 듣는 이름으로
+  options.start_paused = true;
+  Playing playing(options);
+  std::atomic<int> goals{0};
+  std::mutex mutex;
+  std::string frames;
+  auto& topics = playing.app->context().topics();
+  const auto goal = topics.subscribe<srf_engine::msgs::String>("goal_pose", [&](const srf_engine::msgs::String&) { ++goals; }, srf_engine::QOS_KEEP_ALL);
+  const auto tf = topics.subscribe<srf_engine::msgs::TFMessage>("tf", [&](const srf_engine::msgs::TFMessage& m) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    frames += m.transforms.at(0).child_frame_id + " ";
+  }, srf_engine::QOS_KEEP_ALL);
+  CHECK(eventually([&] { return playing.player->status().state == srf::bag::PlayerState::Paused; }));
+  CHECK(playing.player->seek(105.5));
+  CHECK(eventually([&] { return playing.all() == "tick=5"; }));
+  CHECK(playing.player->seek(102.5));
+  CHECK(eventually([&] { return playing.all() == "tick=5 tick=2"; }));
+  CHECK(eventually([&] { const std::lock_guard<std::mutex> lock(mutex); return frames == "base wheel base wheel "; }));
+  CHECK_EQ(0, goals.load());
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(bag_play_recordings_side_by_side) {
+  srf::bag::PlayerOptions options;
+  const std::string real = temp_path("real.mcap"), sim = temp_path("sim.mcap");
+  for (const auto& [path, start] : {std::pair{real, 5000.0}, std::pair{sim, 0.0}}) {  // 서로 다른 시계
+    srf::bag::Writer writer(path);
+    const auto tick = writer.add_channel("tick", "std_msgs/String", {{"srf.qos.depth", "keep_all"}});
+    for (int i = 0; i < 3; ++i) put(writer, tick, start + i, std::to_string(i));
+  }
+  options.paths = {real, sim};
+  options.prefixes = {{sim, "sim/"}};
+  options.remap = {{"tick", "map"}};
+  options.as_fast_as_possible = true;
+  options.start_paused = true;
+  Playing playing(options);
+  std::mutex mutex;
+  std::string other;
+  const auto kept = playing.app->context().topics().subscribe<srf_engine::msgs::String>("sim/map", [&](const srf_engine::msgs::String& m) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    other += m.data;
+  }, srf_engine::QOS_KEEP_ALL);
+  CHECK_NEAR(2.0, playing.player->status().end - playing.player->status().start, 1e-6);  // 나란히: 길이는 하나의 것
+  playing.player->resume();
+  CHECK(playing.player->wait_finished(5.0));
+  CHECK_EQ(std::string("map=0 map=1 map=2"), playing.all());
+  CHECK(eventually([&] { const std::lock_guard<std::mutex> lock(mutex); return other == "012"; }));
+  std::filesystem::remove(real);
+  std::filesystem::remove(sim);
+}
+
+SRF_TEST(bag_play_pause_and_rate_keep_the_timing) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("timing.mcap");
+  options.rate = 20.0;  // 10초 → 0.5초
+  options.delay = 0.2;
+  const auto start = std::chrono::steady_clock::now();
+  const auto passed = [&] { return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(); };
+  Playing playing(options);
+  CHECK(playing.player->status().state == srf::bag::PlayerState::Waiting);
+  CHECK(eventually([&] { return playing.all().find("tick=3") != std::string::npos; }));
+  playing.player->pause();
+  const auto played = playing.player->played();
+  std::this_thread::sleep_for(std::chrono::milliseconds(300));
+  CHECK(playing.player->played() <= played + 1);  // 이미 내던 것 하나까지
+  playing.player->resume();
+  CHECK(playing.player->wait_finished(5.0));
+  CHECK(passed() > 0.95 && passed() < 2.0);  // 0.2 + 0.5 + 0.3
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(bag_play_duration_and_loop) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("duration.mcap");
+  options.start_offset = 4.0;
+  options.playback_duration = 2.0;
+  options.as_fast_as_possible = true;
+  {
+    Playing playing(options);
+    CHECK(playing.player->wait_finished(5.0));
+    CHECK_EQ(std::string("tf_static=left tf_static=right map=new tick=4 tick=5 tick=6"), playing.all());
+  }
+  options.loop = true;
+  options.as_fast_as_possible = false;
+  options.rate = 50.0;
+  Playing playing(options);
+  CHECK(eventually([&] { return playing.player->status().loops >= 2; }));
+  CHECK(playing.all().rfind("tf_static=left tf_static=right map=new tick=4 tick=5 tick=6 tf_static=left tf_static=right map=new tick=4", 0) == 0);
+  std::filesystem::remove(options.path);
+}
+
+// 문을 연 재생기에 나중에 붙은 App 이 서비스로 조작하고, 상태와 latched 를 받는다
+SRF_TEST(bag_play_as_server_reaches_an_app_that_joins_late) {
+  srf::bag::PlayerOptions options;
+  options.path = write_ten_seconds("server.mcap");
+  options.start_paused = true;
+  options.start_offset = 5.0;
+  srf_engine::Context::Options server;
+  server.network.host = "127.0.0.1";
+  server.network.security = false;
+  server.network.announce = false;
+  Playing playing(options, server);
+  CHECK(eventually([&] { return playing.all() == "tf_static=left tf_static=right map=new tick=4"; }));  // 아무도 붙기 전에 다 냈다
+
+  std::mutex mutex;
+  std::set<std::string> got;
+  std::string status;
+  srf_engine::Context::Options client;
+  client.network.security = false;
+  client.network.add_server("127.0.0.1", playing.app->context().peer_network()->port());
+  srf_engine::App viewer(nullptr, client);
+  const srf_engine::QoS latched{10, srf_engine::Durability::TransientLocal};
+  for (const char* topic : {"tick", "map", "tf_static"})
+    viewer.context().topics().subscribe<srf_engine::msgs::String>(topic, [&, topic](const srf_engine::msgs::String& m) {
+      const std::lock_guard<std::mutex> lock(mutex);
+      got.insert(std::string(topic) + "=" + m.data);
+    }, std::string(topic) == "tick" ? srf_engine::QOS_KEEP_ALL : latched);
+  viewer.context().topics().subscribe<srf_engine::msgs::String>("rosbag2_player/status", [&](const srf_engine::msgs::String& m) {
+    const std::lock_guard<std::mutex> lock(mutex);
+    status = m.data;
+  }, srf_engine::QOS_LATCHED);
+  const auto has = [&](const std::string& item) { const std::lock_guard<std::mutex> lock(mutex); return got.count(item) != 0; };
+  CHECK(eventually([&] { return has("map=new") && has("tf_static=left") && has("tf_static=right"); }));
+  CHECK(eventually([&] { const std::lock_guard<std::mutex> lock(mutex); return status.find("\"state\":\"paused\"") != std::string::npos; }));
+
+  namespace msgs = srf::bag::rosbag2_interfaces;
+  auto& services = viewer.context().services();
+  CHECK((services.call<msgs::IsPausedRequest, msgs::IsPausedResponse>("rosbag2_player/is_paused", {}).paused));
+  CHECK((services.call<msgs::PlayNextRequest, msgs::PlayNextResponse>("rosbag2_player/play_next", {}).success));
+  CHECK(eventually([&] { return has("tick=5"); }));
+  CHECK((services.call<msgs::SeekRequest, msgs::SeekResponse>("rosbag2_player/seek", {101.5}).success));
+  CHECK(eventually([&] { return has("map=old"); }));
+  CHECK((services.call<msgs::SetRateRequest, msgs::SetRateResponse>("rosbag2_player/set_rate", {20.0}).success));
+  CHECK_NEAR(20.0, (services.call<msgs::GetRateRequest, msgs::GetRateResponse>("rosbag2_player/get_rate", {}).rate), 1e-9);
+  (void)services.call<msgs::TogglePausedRequest, msgs::TogglePausedResponse>("rosbag2_player/toggle_paused", {});
+  CHECK(playing.player->wait_finished(5.0));
+  CHECK(eventually([&] { return has("tick=10") && has("map=late"); }));
+  viewer.shutdown();
+  std::filesystem::remove(options.path);
+}
+
+SRF_TEST(cli_status_line_text) {
+  using namespace srf::cli;
+  CHECK_EQ(std::string("00:42"), clock_text(42.9));
+  CHECK_EQ(std::string("1:02:03"), clock_text(3723.0));
+  CHECK_EQ(std::string("1,204"), grouped(1204));
+  CHECK_EQ(std::string("999"), grouped(999));
+  CHECK_EQ(std::string("[██░░]"), bar_text(0.5, 4));
+  CHECK_EQ(6, text_width("한글ab"));
+  CHECK_EQ(std::string("Playing  00:42"), fit_line({"Playing", "00:42", "", "| 2 apps: viz"}, 20));
 }

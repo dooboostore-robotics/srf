@@ -62,7 +62,7 @@ else()
 endif()
 
 if(SRF_BUILD_TESTS)
-  add_executable(srf_bag_tests tests/test_bag.cpp tests/test_echo.cpp tests/test_param.cpp src/cli/common.cpp src/cli/param/param.cpp src/cli/topic/echo.cpp src/cli/bag/summary.cpp
+  add_executable(srf_bag_tests tests/test_bag.cpp tests/test_echo.cpp tests/test_param.cpp src/cli/common.cpp src/cli/terminal.cpp src/cli/param/param.cpp src/cli/topic/echo.cpp src/cli/bag/summary.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_bag_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
   target_link_libraries(srf_bag_tests PRIVATE srf::bag)
@@ -74,6 +74,7 @@ if(SRF_BUILD_TOOLS)
   add_executable(srf_cli
     src/main.cpp
     src/cli/common.cpp
+    src/cli/terminal.cpp
     src/cli/bag/record.cpp
     src/cli/bag/play.cpp
     src/cli/bag/info.cpp

@@ -260,6 +260,7 @@ srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # 녹화 (MCAP, 로봇
 srf bag info run1.mcap                                   # 분석
 srf bag play run1.mcap --server 127.0.0.1:9000            # 재생
 srf bag play run1.mcap --remap scan:=scan_old            # 다른 이름으로 재생
+srf bag play run1.mcap --port 9000 --config player.yaml  # 앱들이 로봇에 붙듯 재생기에 붙는다
 srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # 요약 리포트
 ```
