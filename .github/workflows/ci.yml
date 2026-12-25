@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build zlib1g-dev libzstd-dev libsodium-dev
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build zlib1g-dev libzstd-dev libsodium-dev python3
       - uses: actions/checkout@v4
         with:
           path: srf
@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-latest
     container: ubuntu:26.04
     steps:
-      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build clang zlib1g-dev libzstd-dev libsodium-dev
+      - run: apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y g++ git cmake ninja-build clang zlib1g-dev libzstd-dev libsodium-dev python3
       - uses: actions/checkout@v4
         with:
           path: srf
