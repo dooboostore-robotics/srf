@@ -43,13 +43,13 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
         }
       }
       if (peer.version != srf_engine::net::kPeerProtocolVersion) {
-        app.problem = text("another protocol: v%d, this srf has v%d", static_cast<int>(peer.version), static_cast<int>(srf_engine::net::kPeerProtocolVersion));
+        app.problem = text("srf.collect.another_protocol_v_this_srf", static_cast<int>(peer.version), static_cast<int>(srf_engine::net::kPeerProtocolVersion));
       } else if (peer.auth && (key.empty() || options.network.secret_key.empty())) {
-        app.problem = key.empty() ? tr("its security is on: give its public key (--server-key or --config)") : tr("its security is on: give your key (--key-file or --config)");
+        app.problem = key.empty() ? tr("srf.collect.its_security_is_on_give") : tr("srf.collect.its_security_is_on_give_2");
       } else if (peer.auth != options.network.security_on()) {
-        app.problem = peer.auth ? tr("its security is on but it is off here (network.security in --config)") : tr("its security is off: give no keys to connect");
+        app.problem = peer.auth ? tr("srf.collect.its_security_is_on_but") : tr("srf.collect.its_security_is_off_give");
       } else {
-        app.problem = peer.auth ? tr("cannot connect: another key, or not in its list") : tr("cannot connect");  // 붙으면 지운다
+        app.problem = peer.auth ? tr("srf.collect.cannot_connect_another_key_or") : tr("srf.collect.cannot_connect");  // 붙으면 지운다
         options.network.servers.emplace_back(app.address, key);
       }
       if (app.id == 0) out.apps.push_back(std::move(app));  // id 를 안 알리는 옛 규격: 붙지 못한다
@@ -71,7 +71,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   if (direct.empty() && robot != "auto") {
     FoundApp app;
     app.address = robot;
-    app.problem = tr("cannot connect. Check the address, the keys and the protocol.");
+    app.problem = tr("srf.collect.cannot_connect_check_the_address");
     out.apps.push_back(std::move(app));
     return out;
   }
@@ -94,14 +94,14 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
     }
     try {
       auto info = srf_engine::Json::parse(answer.get());
-      if (!info) throw std::runtime_error(tr("the answer cannot be read"));
+      if (!info) throw std::runtime_error(tr("srf.collect.the_answer_cannot_be_read"));
       app.info = std::move(*info);
       app.name = app.info["app"].as_string();
       app.protocol = static_cast<int>(app.info["protocol"].as_int());
       app.listed_only = app.info["authenticated"].as_bool();
       app.problem.clear();
     } catch (const std::exception& error) {
-      app.problem = text("no answer: %s", srf_engine::i18n::local_message(error).c_str());
+      app.problem = text("srf.collect.no_answer", srf_engine::i18n::local_message(error).c_str());
     }
   }
 

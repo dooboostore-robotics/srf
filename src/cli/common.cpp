@@ -23,13 +23,12 @@ std::string server_address(const srf_engine::Args& args) {
   }
   const auto found = srf_engine::net::discover(2.0);
   if (found.size() == 1) {
-    std::fprintf(stderr, tr("Found %s (%s:%u)\n"), found[0].name.c_str(), found[0].host.c_str(),
-                 static_cast<unsigned>(found[0].port));
+    std::fputs(srf_engine::i18n::text("srf.common.found", found[0].name, found[0].host, static_cast<unsigned>(found[0].port)).c_str(), stderr);
     discovered = found[0].host + ":" + std::to_string(found[0].port);
     return discovered;
   }
-  std::string message = found.empty() ? tr("No app found. Check that it runs with --port and is on the same network.")
-                                      : tr("Found more than one app. Choose with --server HOST:PORT:");
+  std::string message = found.empty() ? tr("srf.common.no_app_found_check_that")
+                                      : tr("srf.common.found_more_than_one_app");
   for (const auto& peer : found) {
     message += "\n  " + peer.name + "  " + peer.host + ":" + std::to_string(peer.port);
   }
@@ -63,7 +62,7 @@ std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, 
   network.secret_key = srf_engine::net::key_argument(args);
   for (const auto& entry : args.values("--app-key")) {
     const auto mark = entry.find("=srf-");  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
-    if (mark == std::string::npos) throw std::invalid_argument(tr("--app-key takes APP=PUBLIC_KEY, repeated for several: --app-key pak=srf-key:…"));
+    if (mark == std::string::npos) throw std::invalid_argument(tr("srf.common.app_key_takes_app_public"));
     network.add_app(entry.substr(0, mark), entry.substr(mark + 1));
   }
   if (const auto key = args.value("--server-key")) (void)srf_engine::net::parse_public_key(*key, "--server-key");
@@ -95,7 +94,7 @@ bool wait_connected(srf_engine::Context& context, const std::string& robot, doub
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
   }
-  std::fprintf(stderr, tr("Cannot connect to %s. Check that the app runs with --port there. If its security is on, give --key-file and --server-key. The log above says why.\n"), robot.c_str());
+  std::fputs(srf_engine::i18n::text("srf.common.cannot_connect_to_check_that", robot).c_str(), stderr);
   return false;
 }
 
@@ -111,12 +110,12 @@ const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const st
     if (const auto found = topics.find(topic); found != topics.end()) {
       const auto* codec = srf_engine::net::find_topic_type(found->second);
       if (codec == nullptr) {
-        std::fprintf(stderr, tr("%s: this program does not know the type %s\n"), topic.c_str(), found->second.c_str());
+        std::fputs(srf_engine::i18n::text("srf.common.this_program_does_not_know", topic, found->second).c_str(), stderr);
       }
       return codec;
     }
   }
-  std::fprintf(stderr, tr("No such topic: %s. See srf topic list.\n"), topic.c_str());
+  std::fputs(srf_engine::i18n::text("srf.common.no_such_topic_see_srf", topic).c_str(), stderr);
   return nullptr;
 }
 
@@ -163,12 +162,12 @@ std::string link_stats(const srf_engine::Json& link) {
 void refuse_recording(const std::string& output, const std::vector<std::string>& recordings) {
   for (const auto& recording : recordings) {
     std::error_code unknown;
-    if (std::filesystem::equivalent(output, recording, unknown)) throw srf_engine::i18n::Error("%s is the recording itself: choose another name", output.c_str());
+    if (std::filesystem::equivalent(output, recording, unknown)) throw srf_engine::i18n::Error("srf.common.is_the_recording_itself_choose", output.c_str());
   }
   std::error_code unknown;
   std::string kind = std::filesystem::weakly_canonical(output, unknown).extension().string();  // 링크면 그 끝의 이름
   for (char& c : kind) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-  if (kind == ".mcap" && std::filesystem::exists(output, unknown)) throw srf_engine::i18n::Error("%s is there already, and a recording is never written over: choose another name", output.c_str());
+  if (kind == ".mcap" && std::filesystem::exists(output, unknown)) throw srf_engine::i18n::Error("srf.common.is_there_already_and_a", output.c_str());
 }
 std::string human_bytes(double bytes) {
   char text[32];

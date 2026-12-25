@@ -12,7 +12,7 @@ int key(const srf_engine::Args& args, const std::string& command) {
   }
   const std::string open = command == "new" ? srf_engine::net::create_key_file(files[0]) : srf_engine::net::public_key_of(srf_engine::net::read_key_file(files[0]));
   std::printf("%s\n", open.c_str());
-  if (command == "new") std::fprintf(stderr, tr("Secret key: %s. Keep it on this machine. Write the public key above in network.clients, servers or apps of the other app.\n"), files[0].c_str());
+  if (command == "new") std::fputs(srf_engine::i18n::text("srf.key.secret_key_keep_it_on", files[0]).c_str(), stderr);
   return 0;
 }
 

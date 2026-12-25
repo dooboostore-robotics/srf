@@ -148,10 +148,10 @@ class Player::Tape {
 };
 
 Player::Player(PlayerOptions options) : options_(std::move(options)), paused_(options_.start_paused), rate_(options_.rate) {
-  if (!(options_.rate > 0.0) || !std::isfinite(options_.rate)) throw std::invalid_argument(srf_engine::i18n::tr_later("bag: rate must be greater than 0"));
-  if (!(options_.start_offset >= 0.0) || !(options_.delay >= 0.0)) throw std::invalid_argument(srf_engine::i18n::tr_later("bag: start offset and delay must be 0 or more"));
-  if (options_.loop && options_.drive_clock) throw std::invalid_argument(srf_engine::i18n::tr_later("bag: loop cannot drive the clock: simulated time does not go back"));
-  if (options_.playback_duration && !(*options_.playback_duration > 0.0)) throw std::invalid_argument(srf_engine::i18n::tr_later("bag: playback duration must be greater than 0"));
+  if (!(options_.rate > 0.0) || !std::isfinite(options_.rate)) throw std::invalid_argument(srf_engine::i18n::english("srf.player.bag_rate_must_be_greater"));
+  if (!(options_.start_offset >= 0.0) || !(options_.delay >= 0.0)) throw std::invalid_argument(srf_engine::i18n::english("srf.player.bag_start_offset_and_delay"));
+  if (options_.loop && options_.drive_clock) throw std::invalid_argument(srf_engine::i18n::english("srf.player.bag_loop_cannot_drive_the"));
+  if (options_.playback_duration && !(*options_.playback_duration > 0.0)) throw std::invalid_argument(srf_engine::i18n::english("srf.player.bag_playback_duration_must_be"));
 }
 
 Player::~Player() { shutdown(); }

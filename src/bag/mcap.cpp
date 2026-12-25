@@ -126,14 +126,14 @@ bool zstd_available() {
 Writer::Writer(const std::string& path, Compression compression, std::size_t chunk_size)
     : compression_(compression), chunk_size_(chunk_size) {
   if (compression_ == Compression::Zstd && !zstd_available()) {
-    throw srf_engine::i18n::Error("bag: this build has no zstd. Install libzstd and build again.");
+    throw srf_engine::i18n::Error("srf.mcap.bag_this_build_has_no");
   }
   file_ = std::fopen(path.c_str(), "wbx");  // x: 있는 파일은 열지 않는다 (O_EXCL). 끊긴 녹화도 그대로 남는다
   if (file_ == nullptr && errno == EEXIST) {
-    throw srf_engine::i18n::Error("bag: %s is already there, and a recording is not overwritten: choose another name", path.c_str());
+    throw srf_engine::i18n::Error("srf.common.bag_is_already_there_and", path.c_str());
   }
   if (file_ == nullptr) {
-    throw srf_engine::i18n::Error("bag: cannot open the file: %s", path.c_str());
+    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_open_the_file", path.c_str());
   }
   std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);  // 1 MiB 버퍼: 작은 메시지를 모아 쓴다
   raw(kMagic, sizeof(kMagic));
@@ -152,7 +152,7 @@ Writer::~Writer() {
 
 void Writer::raw(const void* data, std::size_t size) {
   if (std::fwrite(data, 1, size, file_) != size) {
-    throw srf_engine::i18n::Error("bag: cannot write to the file");
+    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the");
   }
   offset_ += size;
 }
@@ -190,7 +190,7 @@ void Writer::flush_chunk() {
   std::vector<std::uint8_t> compressed(ZSTD_compressBound(chunk_.size()));
   const std::size_t size = ZSTD_compress(compressed.data(), compressed.size(), chunk_.data(), chunk_.size(), 3);
   if (ZSTD_isError(size)) {
-    throw srf_engine::i18n::Error("bag: zstd cannot compress: %s", ZSTD_getErrorName(size));
+    throw srf_engine::i18n::Error("srf.mcap.bag_zstd_cannot_compress", ZSTD_getErrorName(size));
   }
   compressed.resize(size);
 #else
@@ -319,7 +319,7 @@ void Writer::close() {
   raw(kMagic, sizeof(kMagic));
   const bool written = std::fclose(file_) == 0;  // 버퍼에 남은 것은 여기서 나간다: 디스크가 찬 것을 여기서야 알 수 있다
   file_ = nullptr;
-  if (!written) throw srf_engine::i18n::Error("bag: cannot write to the file");
+  if (!written) throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the");
 }
 
 // ---------------------------------------------------------------------------
@@ -328,7 +328,7 @@ void Writer::close() {
 
 Reader::Reader(const std::string& path) : file_(std::fopen(path.c_str(), "rb")) {
   if (file_ == nullptr) {
-    throw srf_engine::i18n::Error("bag: cannot open the file: %s", path.c_str());
+    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_open_the_file", path.c_str());
   }
   std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);
   rewind();
@@ -346,7 +346,7 @@ void Reader::rewind() {
   std::fseek(file_, 0, SEEK_SET);
   std::uint8_t magic[8];
   if (std::fread(magic, 1, sizeof(magic), file_) != sizeof(magic) || std::memcmp(magic, kMagic, sizeof(magic)) != 0) {
-    throw srf_engine::i18n::Error("bag: not an MCAP file");
+    throw srf_engine::i18n::Error("srf.mcap.bag_not_an_mcap_file");
   }
 }
 

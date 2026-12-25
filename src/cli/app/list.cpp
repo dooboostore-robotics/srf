@@ -6,7 +6,7 @@ namespace srf::cli {
 int app_list(const srf_engine::Args& args) {
   const auto found = collect_apps(args, "srf_app");
   if (found.apps.empty()) {
-    std::printf("%s", tr("No app found. Check that the apps run with --port, have announce on and are on the same network. If you know the address, use --server HOST:PORT.\n"));
+    std::printf("%s", tr("srf.list.no_app_found_check_that"));
     return 1;
   }
   std::printf("%-28s %-22s %-8s %-5s  %s\n", "app", "address", "protocol", "keys", "reach");
@@ -15,7 +15,7 @@ int app_list(const srf_engine::Args& args) {
     std::printf("%-28s %-22s %-8s %-5s  %s\n", app.tag().c_str(), app.address.empty() ? "-" : app.address.c_str(),
                 app.protocol ? ("v" + std::to_string(app.protocol)).c_str() : "?", app.listed_only ? "yes" : app.protocol ? "-" : "?", reach.c_str());
   }
-  std::printf("\n%s", tr("Connect: --server ADDRESS   Details: srf app info 'APP'\n"));
+  std::printf("\n%s", tr("srf.list.connect_server_address_details_srf"));
   return std::any_of(found.apps.begin(), found.apps.end(), [](const FoundApp& app) { return app.problem.empty(); }) ? 0 : 1;
 }
 

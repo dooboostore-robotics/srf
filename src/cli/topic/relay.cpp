@@ -58,7 +58,7 @@ int topic_relay(const srf_engine::Args& args) {
   }
   const std::string input = topics[0], output = topics[1];
   if (input == output) {
-    std::fprintf(stderr, tr("INPUT and OUTPUT are the same: %s\n"), input.c_str());
+    std::fputs(srf_engine::i18n::text("srf.relay.input_and_output_are_the", input).c_str(), stderr);
     return 2;
   }
   const std::string robot = server_address(args);
@@ -86,7 +86,7 @@ int topic_relay(const srf_engine::Args& args) {
   // 다른 relay 와 고리가 되면 (a b 와 b a) 한 메시지가 끝없이 돈다: 이미 도는 것과 고리면 시작하지 않는다
   (void)app_services(app.context());  // 거쳐 닿는 relay 까지 알려질 때까지
   if (const auto path = loop_back(running_relays(app.context()), input, output); !path.empty()) {
-    std::fprintf(stderr, tr("Not started, another srf topic relay would make a loop: %s\n"), loop_text(input, output, path).c_str());
+    std::fputs(srf_engine::i18n::text("srf.relay.not_started_another_srf_topic", loop_text(input, output, path).c_str()).c_str(), stderr);
     return 1;
   }
   char id[17];
@@ -94,20 +94,20 @@ int topic_relay(const srf_engine::Args& args) {
   const auto announced = app.context().services().create_service<srf_engine::msgs::Empty, srf_engine::msgs::Empty>(
       std::string(kRelayService) + id + "/" + input + ">" + output, [](const srf_engine::msgs::Empty& request) { return request; });
   auto subscription = codec->subscribe(app.context().topics(), input, [](const void*) {}, srf_engine::QOS_KEEP_ALL);
-  std::fprintf(stderr, tr("Relaying %s → %s (%s). Ctrl+C quit\n"), input.c_str(), output.c_str(), std::string(codec->name).c_str());
+  std::fputs(srf_engine::i18n::text("srf.relay.relaying_ctrl_c_quit", input, output, std::string(codec->name).c_str()).c_str(), stderr);
   int status = 0;
   while (!g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
     // 거의 같이 시작했거나 나중에 이어진 것: 고리 안에서 id 가 가장 큰 하나만 멈춘다 (모두 같은 것을 보고 같은 답을 낸다)
     const auto path = loop_back(running_relays(app.context()), input, output);
     if (path.empty() || std::any_of(path.begin(), path.end(), [&](const Edge& edge) { return edge.relay > id; })) continue;
-    std::fprintf(stderr, tr("Stopped, this relay became part of a loop: %s\n"), loop_text(input, output, path).c_str());
+    std::fputs(srf_engine::i18n::text("srf.relay.stopped_this_relay_became_part", loop_text(input, output, path).c_str()).c_str(), stderr);
     status = 1;
     break;
   }
   subscription->cancel();
   app.shutdown();
-  std::fprintf(stderr, tr("Relayed messages: %llu\n"), static_cast<unsigned long long>(count.load()));
+  std::fputs(srf_engine::i18n::text("srf.relay.relayed_messages", static_cast<unsigned long long>(count.load())).c_str(), stderr);
   return status;
 }
 

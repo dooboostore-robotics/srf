@@ -48,9 +48,9 @@ int topic_info(const srf_engine::Args& args) {
   }
   (void)app_services(app.context());  // 거쳐 닿는 App 까지 알려질 때까지
   const auto detail = srf_engine::net::topic_detail(app.context(), topic);
-  for (const auto& name : detail.unknown) std::fprintf(stderr, tr("No answer from %s, so its part is missing.\n"), name.c_str());
+  for (const auto& name : detail.unknown) std::fputs(srf_engine::i18n::text("srf.info.no_answer_from_so_its", name).c_str(), stderr);
   if (detail.publishers.empty() && detail.subscriptions.empty()) {
-    std::fprintf(stderr, tr("No such topic: %s. See srf topic list.\n"), topic.c_str());
+    std::fputs(srf_engine::i18n::text("srf.common.no_such_topic_see_srf", topic).c_str(), stderr);
     return 1;
   }
   const bool verbose = args.flag("-v") || args.flag("--verbose");

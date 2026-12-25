@@ -50,7 +50,7 @@ target_include_directories(srf_bag PUBLIC
   $<INSTALL_INTERFACE:include>)
 target_link_libraries(srf_bag PUBLIC srf_engine::srf_engine Threads::Threads)
 target_compile_options(srf_bag PRIVATE -Wall -Wextra -Wpedantic)
-srf_engine_translations(srf_bag)  # lang/ko.json: srf::bag 와 srf 명령의 글
+srf_engine_translations(srf_bag)  # artifacts/lang: srf::bag 와 srf 명령의 글
 # zstd compression (optional): with it, `--compress zstd` writes and reads compressed chunks.
 find_path(ZSTD_INCLUDE_DIR zstd.h HINTS /opt/homebrew/include /usr/local/include)
 find_library(ZSTD_LIBRARY zstd HINTS /opt/homebrew/lib /usr/local/lib)

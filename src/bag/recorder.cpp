@@ -34,7 +34,7 @@ void Recorder::start(srf_engine::Context& context) {
       const std::string name = entry.path().filename().string();
       if (name.size() > head.size() + tail.size() && name.starts_with(head) && name.ends_with(tail) &&
           name.find_first_not_of("0123456789", head.size()) == name.size() - tail.size()) {
-        throw srf_engine::i18n::Error("bag: %s is already there, and a recording is not overwritten: choose another name", entry.path().c_str());
+        throw srf_engine::i18n::Error("srf.common.bag_is_already_there_and", entry.path().c_str());
       }
     }
   }
@@ -58,7 +58,7 @@ void Recorder::start(srf_engine::Context& context) {
       });
   if (!options_.quiet) {
     system_log(srf_engine::LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),
-               filter_.empty() ? srf_engine::i18n::tr("all topics") : srf_engine::i18n::text("%zu topics", filter_.size()).c_str(),
+               filter_.empty() ? srf_engine::i18n::tr("srf.recorder.all_topics") : srf_engine::i18n::text("srf.recorder.topics", filter_.size()).c_str(),
                options_.compress ? ", zstd" : "",
                options_.max_bytes > 0 || options_.max_duration > 0.0 ? ", split" : "");
   }

@@ -49,7 +49,7 @@ std::string echo_text(const srf_engine::net::TopicType& type, const void* messag
   std::stringstream path(field);
   for (std::string key; std::getline(path, key, '.');) {
     if (!value->contains(key)) {
-      throw srf_engine::i18n::Error("%s has no field %s", std::string(type.name).c_str(), field.c_str());
+      throw srf_engine::i18n::Error("srf.echo.has_no_field", std::string(type.name).c_str(), field.c_str());
     }
     value = &std::as_const(*value)[key];
   }

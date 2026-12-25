@@ -28,13 +28,13 @@ int app_graph(const srf_engine::Args& args) {
     apps.push_back(std::move(app.info));
   }
   if (apps.empty()) {
-    std::fprintf(stderr, "%s", tr("No app connected. See srf app list.\n"));
+    std::fprintf(stderr, "%s", tr("srf.graph.no_app_connected_see_srf"));
     return 1;
   }
   char self[17];
   std::snprintf(self, sizeof(self), "%016llx", static_cast<unsigned long long>(found.app->context().id()));
 
-  std::printf(tr("Apps: %zu\n"), apps.size());
+  std::fputs(srf_engine::i18n::text("srf.graph.apps", apps.size()).c_str(), stdout);
   std::printf("  %-40s %-7s %-6s %s\n", "app", "listen", "keys", "servers");
   for (const auto& entry : apps) {
     std::vector<std::string> servers;
@@ -60,7 +60,7 @@ int app_graph(const srf_engine::Args& args) {
         via[id + "|" + other] = link_stats(link);
       } else if (link["dir"].as_string() == "in" && !label.count(other)) {
         children[id].push_back("?" + link["app"].as_string());  // 붙었지만 srf/apps 에 답하지 않은 App (닿지 않거나 늦었다)
-        via["?" + link["app"].as_string() + "|" + id] = link_stats(link) + " " + tr("(as its parent sees it)");
+        via["?" + link["app"].as_string() + "|" + id] = link_stats(link) + " " + tr("srf.graph.as_its_parent_sees_it");
       }
     }
   }
@@ -74,21 +74,21 @@ int app_graph(const srf_engine::Args& args) {
           if (entry["id"].as_string() == id && entry["listen"].as_int()) listen = "  :" + std::to_string(entry["listen"].as_int());
         const auto stats = via.find(id + "|" + parent);
         std::printf("  %s%s%s%s%s%s\n", prefix.c_str(), root ? "" : (last ? "└─ " : "├─ "),
-                    unknown ? (id.substr(1) + " " + tr("(no answer)")).c_str() : label[id].c_str(), listen.c_str(),
-                    stats == via.end() ? "" : ("   " + stats->second).c_str(), again ? tr("  (above)") : "");
+                    unknown ? (id.substr(1) + " " + tr("srf.graph.no_answer")).c_str() : label[id].c_str(), listen.c_str(),
+                    stats == via.end() ? "" : ("   " + stats->second).c_str(), again ? tr("srf.graph.above") : "");
         if (unknown || again) return;
         shown.insert(id);
         const auto& kids = children[id];
         for (std::size_t i = 0; i < kids.size(); ++i)
           print_tree(kids[i], id, root ? "" : prefix + (last ? "   " : "│  "), false, i + 1 == kids.size());
       };
-  std::printf("\n%s", tr("Tree (parent = server, child = the app that connected to it · rtt = round trip · ↑ sent by the child ↓ received by the child)\n"));
+  std::printf("\n%s", tr("srf.graph.tree_parent_server_child_the"));
   for (const auto& entry : apps)
     if (!has_parent.count(entry["id"].as_string())) print_tree(entry["id"].as_string(), "", "", true, true);
   for (const auto& entry : apps)  // 뿌리 없이 고리로만 이어진 App 들
     if (!shown.count(entry["id"].as_string())) print_tree(entry["id"].as_string(), "", "", true, true);
 
-  std::printf("\n%s", tr("Links (client → server, numbers as the client sees them)\n"));
+  std::printf("\n%s", tr("srf.graph.links_client_server_numbers_as"));
   for (const auto& entry : apps) {
     const std::string from = label[entry["id"].as_string()];
     for (const auto& link : entry["links"].as_array()) {
@@ -96,12 +96,12 @@ int app_graph(const srf_engine::Args& args) {
       if (other == self) continue;  // 이 명령 자신
       const bool out = link["dir"].as_string() == "out";
       if (!out && label.count(other)) continue;  // 받은 쪽 몫 — 붙인 쪽이 이미 보였다
-      const std::string to = label.count(other) ? label[other] : link["app"].as_string() + " " + tr("(no answer)");
+      const std::string to = label.count(other) ? label[other] : link["app"].as_string() + " " + tr("srf.graph.no_answer");
       std::printf("  %s %s %s  %s  %s  sent %s received %s  queued %lld (%s) dropped %lld%s\n", from.c_str(), out ? "→" : "←", to.c_str(),
                   link["endpoint"].as_string().c_str(), link_stats(link).c_str(), short_bytes(link["tx_bytes"].as_double()).c_str(),
                   short_bytes(link["rx_bytes"].as_double()).c_str(), static_cast<long long>(link["queued"].as_int()),
                   short_bytes(link["queued_bytes"].as_double()).c_str(), static_cast<long long>(link["dropped"].as_int()),
-                  link["ready"].as_bool() ? "" : tr("  (not verified yet)"));
+                  link["ready"].as_bool() ? "" : tr("srf.graph.not_verified_yet"));
     }
   }
 
@@ -114,7 +114,7 @@ int app_graph(const srf_engine::Args& args) {
   }
   // 원래 App 마다 내는 토픽 — 여럿이어도 표시하지 않는다
   const std::set<std::string> shared = {"rosout", "diagnostics", "parameter_events", "srf/apps"};
-  std::printf("\n%s", tr("Topics (! = more than one app publishes it)\n"));
+  std::printf("\n%s", tr("srf.graph.topics_more_than_one_app"));
   std::set<std::string> topics;
   for (const auto& [topic, who] : publishers) topics.insert(topic);
   for (const auto& [topic, who] : subscribers) topics.insert(topic);
@@ -125,8 +125,8 @@ int app_graph(const srf_engine::Args& args) {
   }
   // 서비스는 파라미터 서비스까지 수백 개라 기본은 주인이 둘 이상인 것만 (--services: 전부)
   const bool all = args.flag("--services");
-  std::printf(tr("\nServices: %zu. ! = more than one app has it; a call that names no app goes to the nearest.\n"), owners.size());
-  if (!all) std::printf("%s", tr("Only those are shown. All of them: --services\n"));
+  std::fputs(srf_engine::i18n::text("srf.graph.services_more_than_one_app", owners.size()).c_str(), stdout);
+  if (!all) std::printf("%s", tr("srf.graph.only_those_are_shown_all"));
   for (const auto& [service, who] : owners)
     if (all || who.size() > 1) std::printf("  %s %-36s %s\n", who.size() > 1 ? "!" : " ", service.c_str(), join(who).c_str());
   return 0;

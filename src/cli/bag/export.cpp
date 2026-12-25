@@ -151,20 +151,20 @@ int bag_export(const srf_engine::Args& args) {
   const std::string format = args.get("--format", "jsonl");
   const std::string output = args.get("-o", args.get("--output"));
   if (format == "ros2") {
-    std::fprintf(stderr, "%s  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n", tr("For ros2 bag play, convert with srf_bag_to_ros2 of ros2-bridge-srf, built in a ROS environment:\n"));
+    std::fprintf(stderr, "%s  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n", tr("srf.export.for_ros2_bag_play_convert"));
     return 2;
   }
   if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove" && format != "frames")) {
     std::fprintf(stderr,
                  "usage: srf bag export FILE... --format jsonl|csv|foxglove|frames -o OUT [--topics a,b] [--start SECONDS] [--end SECONDS] [--every SECONDS]\n"
                  "  jsonl     OUT = %s\n  csv       OUT = %s\n  foxglove  OUT = %s\n  frames    OUT = %s\n",
-                 tr("a file, one message per line"), tr("a folder, one CSV per topic"), tr("an MCAP file with JSON messages, for Foxglove"),
-                 tr("a file, or - for standard output: one line per message, and after the line of an image its bytes"));
+                 tr("srf.export.a_file_one_message_per"), tr("srf.export.a_folder_one_csv_per"), tr("srf.export.an_mcap_file_with_json"),
+                 tr("srf.export.a_file_or_for_standard"));
     return 2;
   }
   const double from = args.get("--start", 0.0), until = args.get("--end", 0.0), every = args.get("--every", 0.0);  // 녹화된 시각 (jsonl 의 time). 0 = 안 정함
   if (!(from >= 0.0 && until >= 0.0 && every >= 0.0) || from > 9e9 || until > 9e9 || every > 9e9) {
-    std::fprintf(stderr, "%s\n", tr("--start, --end and --every are seconds, not below 0"));
+    std::fprintf(stderr, "%s\n", tr("srf.export.start_end_and_every_are"));
     return 2;
   }
   const auto nanoseconds = [](double seconds) { return static_cast<std::uint64_t>(std::llround(seconds * 1e9)); };
@@ -274,12 +274,12 @@ int bag_export(const srf_engine::Args& args) {
   bool saved = static_cast<bool>(lines.flush());
   for (auto& [topic, file] : csv) saved = file.out.flush() && saved;
   if (output == "-" && !saved) return 1;  // 읽던 쪽이 닫았다
-  if (!saved) throw srf_engine::i18n::Error("cannot write %s: is the disk full?", output.c_str());
+  if (!saved) throw srf_engine::i18n::Error("srf.common.cannot_write_is_the_disk", output.c_str());
   std::FILE* report = output == "-" ? stderr : stdout;
   std::fprintf(report, "exported %llu messages → %s (%s)\n", static_cast<unsigned long long>(written), output.c_str(),
               format.c_str());
   for (const auto& [type, count] : skipped) {
-    std::fprintf(report, tr("  skipped %llu × %s (no JSON for this type)\n"), static_cast<unsigned long long>(count), type.c_str());
+    std::fputs(srf_engine::i18n::text("srf.export.skipped_no_json_for_this", static_cast<unsigned long long>(count), type).c_str(), report);
   }
   return 0;
 }

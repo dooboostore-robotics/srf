@@ -89,7 +89,7 @@ int app_info(const srf_engine::Args& args) {
     print_app(app, found.app ? found.app->context().id() : 0);
   }
   if (shown == 0) {
-    std::fprintf(stderr, tr("No such app: %s. See srf app list; the id changes when the app restarts.\n"), srf_engine::net::to_string(wanted).c_str());
+    std::fputs(srf_engine::i18n::text("srf.info.no_such_app_see_srf", srf_engine::net::to_string(wanted).c_str()).c_str(), stderr);
     return 1;
   }
   return 0;

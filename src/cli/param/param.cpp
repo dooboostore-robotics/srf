@@ -97,7 +97,7 @@ ParamValue param_value(const std::string& text, const ParamValue& like) {
     }, like);
   } catch (const std::exception&) {
     const std::string now = param_text("", like);
-    throw std::invalid_argument(srf_engine::i18n::text("Another type than the parameter: %s (now: %s)", text.c_str(), now.c_str()));
+    throw std::invalid_argument(srf_engine::i18n::text("srf.param.another_type_than_the_parameter", text.c_str(), now.c_str()));
   }
 }
 
