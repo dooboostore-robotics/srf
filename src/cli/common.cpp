@@ -160,6 +160,12 @@ std::string link_stats(const srf_engine::Json& link) {
   return text;
 }
 
+void refuse_recording(const std::string& output, const std::vector<std::string>& recordings) {
+  for (const auto& recording : recordings) {
+    std::error_code unknown;
+    if (std::filesystem::equivalent(output, recording, unknown)) throw srf_engine::i18n::Error("%s is the recording itself: choose another name", output.c_str());
+  }
+}
 std::string human_bytes(double bytes) {
   char text[32];
   if (bytes >= 1e9) {

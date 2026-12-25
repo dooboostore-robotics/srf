@@ -87,6 +87,7 @@ int bag_report(const srf_engine::Args& args) {
     std::fprintf(stderr, "usage: srf bag report FILE... [-o report.html]\n");
     return 2;
   }
+  refuse_recording(output, args.positional());  // 녹화는 다시 못 찍는다
   const BagSummary s = summarize(args.positional());
   std::ostringstream body;
   body << "<header><h1>srf bag report</h1><p class=\"muted\">";

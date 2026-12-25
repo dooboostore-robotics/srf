@@ -2,10 +2,15 @@
 //   --format jsonl     한 줄에 메시지 하나: {"time":초,"topic":..,"type":..,"data":{...}}
 //   --format csv       토픽마다 CSV 하나 (중첩 필드는 a.b.c, 짧은 숫자 배열은 a[0], 긴 배열은 a.len)
 //   --format foxglove  JSON 메시지로 된 MCAP (Foxglove 등에서 그래프로 본다)
+//   --format frames    jsonl 과 같은 줄 + 영상은 "bytes":N 을 적고 줄 바로 뒤에 원래 바이트 N 개. -o - 는 표준 출력: 다른 프로그램이 풀지 않은 채 이어 읽는다
+#include <cmath>
 #include <fstream>
+#include <iostream>
+#include <limits>
 
 #include "../common.hpp"
 #include "srf/bag/mcap.hpp"
+#include "srf_engine/msgs.hpp"
 
 namespace srf::cli {
 
@@ -149,13 +154,22 @@ int bag_export(const srf_engine::Args& args) {
     std::fprintf(stderr, "%s  srf_bag_to_ros2 FILE.mcap... -o OUT_BAG_DIR [--topics a,b]\n", tr("For ros2 bag play, convert with srf_bag_to_ros2 of ros2-bridge-srf, built in a ROS environment:\n"));
     return 2;
   }
-  if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove")) {
+  if (args.positional().empty() || output.empty() || (format != "jsonl" && format != "csv" && format != "foxglove" && format != "frames")) {
     std::fprintf(stderr,
-                 "usage: srf bag export FILE... --format jsonl|csv|foxglove -o OUT [--topics a,b]\n"
-                 "  jsonl     OUT = %s\n  csv       OUT = %s\n  foxglove  OUT = %s\n",
-                 tr("a file, one message per line"), tr("a folder, one CSV per topic"), tr("an MCAP file with JSON messages, for Foxglove"));
+                 "usage: srf bag export FILE... --format jsonl|csv|foxglove|frames -o OUT [--topics a,b] [--start SECONDS] [--end SECONDS] [--every SECONDS]\n"
+                 "  jsonl     OUT = %s\n  csv       OUT = %s\n  foxglove  OUT = %s\n  frames    OUT = %s\n",
+                 tr("a file, one message per line"), tr("a folder, one CSV per topic"), tr("an MCAP file with JSON messages, for Foxglove"),
+                 tr("a file, or - for standard output: one line per message, and after the line of an image its bytes"));
     return 2;
   }
+  const double from = args.get("--start", 0.0), until = args.get("--end", 0.0), every = args.get("--every", 0.0);  // 녹화된 시각 (jsonl 의 time). 0 = 안 정함
+  if (!(from >= 0.0 && until >= 0.0 && every >= 0.0) || from > 9e9 || until > 9e9 || every > 9e9) {
+    std::fprintf(stderr, "%s\n", tr("--start, --end and --every are seconds, not below 0"));
+    return 2;
+  }
+  const auto nanoseconds = [](double seconds) { return static_cast<std::uint64_t>(std::llround(seconds * 1e9)); };
+  const std::uint64_t first = nanoseconds(from), last = until > 0.0 ? nanoseconds(until) : std::numeric_limits<std::uint64_t>::max();
+  refuse_recording(output, args.positional());
   const auto topics = split_commas(args.get("--topics"));
   const std::set<std::string> filter(topics.begin(), topics.end());
 
@@ -163,8 +177,10 @@ int bag_export(const srf_engine::Args& args) {
   std::map<std::string, CsvFile> csv;
   std::unique_ptr<srf::bag::Writer> foxglove;
   std::map<std::string, std::uint16_t> foxglove_channels;
-  if (format == "jsonl") {
-    jsonl.open(output);
+  std::ostream& lines = output == "-" ? std::cout : jsonl;
+  std::map<std::string, std::uint64_t> next_image;  // --every: 이 시각 뒤의 첫 영상만
+  if (format == "jsonl" || format == "frames") {
+    if (output != "-") jsonl.open(output, std::ios::binary);
   } else if (format == "csv") {
     std::filesystem::create_directories(output);
   } else {
@@ -177,10 +193,17 @@ int bag_export(const srf_engine::Args& args) {
   for (const auto& path : args.positional()) {
     srf::bag::Reader reader(path);
     srf::bag::Message message;
+    // shortcut: --start 앞도 처음부터 읽고 버린다, Reader 가 색인으로 옮길 수 있게 되면 그것으로
     while (reader.next(message)) {
       const auto& channel = *message.channel;
-      if (!filter.empty() && filter.count(channel.topic) == 0) {
+      if (last < std::numeric_limits<std::uint64_t>::max() && message.log_time > last + 1'000'000'000) break;  // 여러 스레드가 적어 차례가 조금 섞인다: 1 초 더 본다
+      if (message.log_time < first || message.log_time > last || (!filter.empty() && filter.count(channel.topic) == 0)) {
         continue;
+      }
+      if (every > 0.0 && channel.type == "sensor_msgs/Image") {
+        auto& next = next_image[channel.topic];
+        if (message.log_time < next) continue;
+        next = message.log_time + nanoseconds(every);
       }
       const auto* codec = srf_engine::net::find_topic_type(channel.type);
       if (codec == nullptr || codec->to_json == nullptr || channel.message_encoding != "srf") {
@@ -195,11 +218,17 @@ int bag_export(const srf_engine::Args& args) {
       json.clear();
       codec->to_json(json, decoded.get());
       const double time = static_cast<double>(message.log_time) * 1e-9;
-      if (format == "jsonl") {
+      if (format == "jsonl" || format == "frames") {
         char stamp[32];
         std::snprintf(stamp, sizeof(stamp), "%.9f", time);
-        jsonl << "{\"time\":" << stamp << ",\"topic\":\"" << channel.topic << "\",\"type\":\"" << channel.type
-              << "\",\"data\":" << json << "}\n";
+        const std::vector<std::uint8_t>* bytes = nullptr;
+        if (format == "frames" && channel.type == "sensor_msgs/Image") bytes = &static_cast<const srf_engine::msgs::Image*>(decoded.get())->data;
+        lines << "{\"time\":" << stamp << ",\"topic\":\"" << channel.topic << "\",\"type\":\"" << channel.type
+              << "\",\"data\":" << json;
+        if (bytes != nullptr) lines << ",\"bytes\":" << bytes->size();
+        lines << "}\n";
+        if (bytes != nullptr) lines.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
+        if (!lines) return 1;  // 읽던 쪽이 닫았거나 디스크가 찼다
       } else if (format == "csv") {
         auto [file, created] = csv.try_emplace(channel.topic);
         const auto fields = Flattener(json).run();
@@ -242,10 +271,12 @@ int bag_export(const srf_engine::Args& args) {
   if (foxglove) {
     foxglove->close();
   }
-  std::printf("exported %llu messages → %s (%s)\n", static_cast<unsigned long long>(written), output.c_str(),
+  if (output == "-") std::cout.flush();
+  std::FILE* report = output == "-" ? stderr : stdout;
+  std::fprintf(report, "exported %llu messages → %s (%s)\n", static_cast<unsigned long long>(written), output.c_str(),
               format.c_str());
   for (const auto& [type, count] : skipped) {
-    std::printf(tr("  skipped %llu × %s (no JSON for this type)\n"), static_cast<unsigned long long>(count), type.c_str());
+    std::fprintf(report, tr("  skipped %llu × %s (no JSON for this type)\n"), static_cast<unsigned long long>(count), type.c_str());
   }
   return 0;
 }

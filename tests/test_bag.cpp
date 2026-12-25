@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "../src/cli/bag/summary.hpp"
+#include "../src/cli/common.hpp"
 #include "../src/cli/terminal.hpp"
 #include "srf_engine/app.hpp"
 #include "srf/bag/mcap.hpp"
@@ -715,4 +716,63 @@ SRF_TEST(cli_status_line_text) {
   CHECK_EQ(std::string("[██░░]"), bar_text(0.5, 4));
   CHECK_EQ(6, text_width("한글ab"));
   CHECK_EQ(std::string("Playing  00:42"), fit_line({"Playing", "00:42", "", "| 2 apps: viz"}, 20));
+}
+
+// frames: 줄마다 메시지 하나, 영상은 줄 바로 뒤에 원래 바이트. 구간 · 간격은 색인이 있거나 없거나 같다
+SRF_TEST(bag_export_frames_keeps_image_bytes_inside_the_asked_range) {
+  const std::string path = temp_path("frames.mcap"), cut = temp_path("frames_cut.mcap"), out = temp_path("frames.out");
+  {
+    srf::bag::Writer writer(path);
+    const auto color = writer.add_channel("camera/color", "sensor_msgs/Image", {});
+    const auto text = writer.add_channel("note", "std_msgs/String", {});
+    for (int i = 0; i < 100; ++i) {
+      srf_engine::msgs::Image image;
+      image.header.stamp = 99.9 + 0.1 * i;
+      image.width = 2, image.height = 1, image.step = 6, image.encoding = "rgb8";
+      image.data = {static_cast<std::uint8_t>(i), '\n', '{', 0, 255, '\n'};
+      srf_engine::net::RpcWriter body;
+      srf_engine::net::find_topic_type(std::type_index(typeid(image)))->encode(body, &image);
+      const auto ns = static_cast<std::uint64_t>(1000 + i) * 100'000'000U;
+      writer.write(color, ns, ns, body.data.data(), body.data.size());
+      put(writer, text, 100.0 + 0.1 * i, std::to_string(i));
+    }
+  }
+  std::filesystem::copy_file(path, cut);
+  std::filesystem::resize_file(cut, std::filesystem::file_size(cut) - 200);  // 끊긴 녹화: 색인이 없다
+  const auto images = [&](const std::string& file, std::vector<std::string> options) {
+    options.insert(options.begin(), {file, "--format", "frames", "-o", out});
+    CHECK_EQ(0, srf::cli::bag_export(srf_engine::Args(options)));
+    std::ifstream in(out, std::ios::binary);
+    std::string line, seen;
+    while (std::getline(in, line)) {
+      const auto at = line.find(",\"bytes\":");
+      if (at == std::string::npos) continue;
+      std::string bytes(std::stoul(line.substr(at + 9)), '\0');
+      in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      CHECK_EQ(std::size_t{6}, bytes.size());
+      CHECK(bytes[1] == '\n' && bytes[2] == '{' && bytes[3] == '\0' && bytes[4] == '\xff' && bytes[5] == '\n');
+      seen += std::to_string(static_cast<unsigned char>(bytes[0])) + " ";
+    }
+    return seen;
+  };
+  for (const auto& file : {path, cut}) {
+    CHECK_EQ(std::string("51 52 53 "), images(file, {"--start", "105.05", "--end", "105.35"}));
+    CHECK_EQ(std::string("0 25 50 75 "), images(file, {"--every", "2.45"}));
+  }
+  CHECK_EQ(2, srf::cli::bag_export(srf_engine::Args(std::vector<std::string>{path, "--format", "frames", "-o", out, "--start", "-1"})));
+
+  // -o 에 녹화를 잘못 적어도 (다른 이름의 같은 파일이어도) 한 바이트도 안 바뀐다
+  const auto bytes_of = [](const std::string& file) { std::ifstream in(file, std::ios::binary); return std::string(std::istreambuf_iterator<char>(in), {}); };
+  const std::string before = bytes_of(path), other_name = temp_path("frames_link.mcap");
+  std::filesystem::remove(other_name);
+  std::filesystem::create_symlink(path, other_name);
+  for (const auto& target : {path, other_name}) {
+    for (const std::string format : {"jsonl", "csv", "foxglove", "frames"}) {
+      bool refused = false;
+      try { srf::cli::bag_export(srf_engine::Args(std::vector<std::string>{path, "--format", format, "-o", target})); } catch (const std::exception& error) { refused = std::string(error.what()).find("the recording itself") != std::string::npos; }
+      CHECK(refused);
+    }
+  }
+  CHECK(!before.empty() && bytes_of(path) == before);
+  for (const auto& file : {path, cut, out, other_name}) std::filesystem::remove(file);
 }

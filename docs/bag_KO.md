@@ -19,7 +19,7 @@ flowchart LR
   R["로봇 SRF 앱"] -- "PeerNetwork" --> REC["srf bag record"]
   REC --> F[("run1.mcap<br/>(MCAP 표준)")]
   F --> INFO["srf bag info / report"]
-  F --> EXP["srf bag export<br/>jsonl · csv · foxglove"]
+  F --> EXP["srf bag export<br/>jsonl · csv · foxglove · frames"]
   F --> PLAY["srf bag play"]
   PLAY -- "원래 시간 간격과 QoS" --> R2["로봇 / 시뮬레이터 / 알고리즘"]
   EXP --> FG["Foxglove · pandas …"]
@@ -66,6 +66,7 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format jsonl -o out.jsonl` | 한 줄에 메시지 하나 (JSON) |
 | `srf bag export FILE... --format csv -o out/` | 토픽마다 CSV 하나 (안쪽 필드는 `a.b`, 짧은 숫자 배열은 `a[0]`, 긴 배열은 `a.len`) |
 | `srf bag export FILE... --format foxglove -o fg.mcap` | 메시지가 JSON인 MCAP — Foxglove에서 그래프로 볼 때 |
+| `srf bag export FILE... --format frames -o - [--start 초] [--end 초] [--every 초]` | 다른 프로그램이 이어 읽을 때: JSONL 과 같은 줄이고, 영상은 줄 (`"bytes":N`) 바로 뒤에 바이트 N개가 온다. `-` 는 표준 출력이다. `--start`, `--end` (`time` 과 같은 녹화 시각) 와 `--every` (토픽마다 영상을 그 초에 한 장까지) 는 모든 형식에서 된다 |
 | `srf bag report FILE... -o report.html` | 한 쪽짜리 요약 보고서: 토픽 표, 초당 메시지 그래프, 빈 구간, 경고 / 오류 로그, odom 궤적 |
 
 공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
