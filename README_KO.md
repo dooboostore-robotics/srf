@@ -257,25 +257,26 @@ scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 
 ```bash
 srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # 녹화 (MCAP, 로봇 터미널은 빼고)
-srf bag info run1.mcap                                   # 분석
+srf bag info run1.mcap                                   # 길이, 토픽, 개수
 srf bag play run1.mcap --server 127.0.0.1:9000            # 재생
 srf bag play run1.mcap --remap scan:=scan_old            # 다른 이름으로 재생
 srf bag play run1.mcap --port 9000 --config player.yaml  # 앱들이 로봇에 붙듯 재생기에 붙는다
 srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
-srf bag report run1.mcap -o report.html                  # 요약 리포트
+srf bag report run1.mcap                                 # 어디가 이상한가 (-o page.html: 그래프까지)
 ```
 
 ```text
 $ srf bag info run1.mcap        # recycling-ws 시뮬레이터 6 초
 file:      run1.mcap
 size:      737.3 KB
+start:     2026-12-24 21:10:03
 duration:  5.79 s
 messages:  1572
 
-topic                        type                                 count        Hz       size  gaps (>3x median)
-odom                         nav_msgs/Odometry                      194      33.3   137.7 KB  0
-tf                           tf2_msgs/TFMessage                    1320     228.2   462.2 KB  51 (max 0.02s)
-scan                         sensor_msgs/LaserScan                   58      10.0    87.4 KB  0
+topic                                type                                   count        Hz
+odom                                 nav_msgs/Odometry                        194      33.5
+tf                                   tf2_msgs/TFMessage                      1320     228.0
+scan                                 sensor_msgs/LaserScan                     58      10.0
 ```
 
 파일은 표준 MCAP이므로 `mcap` CLI와 Foxglove에서도 열린다. 대신 로봇 프로세스 안에서 녹화하려면(WiFi가 끊겨도 잃는 데이터가 없다) `srf_engine::App`에 `srf::bag::Recorder` 확장을 추가하고 `srf::bag`을 링크한다. 자세한 내용은 [docs/bag.md](docs/bag_KO.md)에 있다.

@@ -184,7 +184,7 @@ int bag_export(const srf_engine::Args& args) {
   } else if (format == "csv") {
     std::filesystem::create_directories(output);
   } else {
-    foxglove = std::make_unique<srf::bag::Writer>(output);
+    foxglove = std::make_unique<srf::bag::Writer>(output, srf::bag::Compression::None);
   }
 
   std::uint64_t written = 0;

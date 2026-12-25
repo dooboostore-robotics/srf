@@ -1,9 +1,12 @@
 #include "srf/bag/mcap.hpp"
 
+#include <fcntl.h>
+#include <unistd.h>
+
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <set>
+#include <filesystem>
 #include <stdexcept>
 
 #ifdef SRF_BAG_HAS_ZSTD
@@ -24,8 +27,14 @@ constexpr std::uint8_t kSchema = 0x03;
 constexpr std::uint8_t kChannel = 0x04;
 constexpr std::uint8_t kMessage = 0x05;
 constexpr std::uint8_t kChunk = 0x06;
+constexpr std::uint8_t kMessageIndex = 0x07;
+constexpr std::uint8_t kChunkIndex = 0x08;
 constexpr std::uint8_t kStatistics = 0x0B;
+constexpr std::uint8_t kMetadata = 0x0C;
+constexpr std::uint8_t kMetadataIndex = 0x0D;
 constexpr std::uint8_t kDataEnd = 0x0F;
+constexpr std::size_t kChunkSize = 1 << 20;
+constexpr const char* kLibrary = "srf-bag/0.2";  // 0.2 부터 청크 · 색인이 있고, Recorder 가 1초마다 디스크로 내려보낸다
 
 // ---- little-endian 쓰기 ----
 void put_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
@@ -104,6 +113,15 @@ struct Cursor {
   }
 };
 
+// 전원이 끊겨도 남게 내려보낸다
+bool to_disk(int file) {
+#ifdef __APPLE__
+  return ::fsync(file) == 0;
+#else
+  return ::fdatasync(file) == 0;
+#endif
+}
+
 void prefix_into(std::vector<std::uint8_t>& out, std::uint8_t opcode, std::uint64_t length) {
   out.push_back(opcode);
   put_u64(out, length);
@@ -123,8 +141,7 @@ bool zstd_available() {
 // Writer
 // ---------------------------------------------------------------------------
 
-Writer::Writer(const std::string& path, Compression compression, std::size_t chunk_size)
-    : compression_(compression), chunk_size_(chunk_size) {
+Writer::Writer(const std::string& path, Compression compression) : compression_(compression) {
   if (compression_ == Compression::Zstd && !zstd_available()) {
     throw srf_engine::i18n::Error("srf.mcap.bag_this_build_has_no");
   }
@@ -135,12 +152,17 @@ Writer::Writer(const std::string& path, Compression compression, std::size_t chu
   if (file_ == nullptr) {
     throw srf_engine::i18n::Error("srf.mcap.bag_cannot_open_the_file", path.c_str());
   }
-  std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);  // 1 MiB 버퍼: 작은 메시지를 모아 쓴다
   raw(kMagic, sizeof(kMagic));
   std::vector<std::uint8_t> header;
   put_string(header, "srf");             // profile
-  put_string(header, "srf-bag/0.1");     // library
+  put_string(header, kLibrary);
   record(kHeader, header);
+  sync();
+  const auto folder = std::filesystem::absolute(path).parent_path();  // 새 파일의 이름도 디스크에 남게
+  if (const int opened = ::open(folder.c_str(), O_RDONLY | O_CLOEXEC); opened >= 0) {
+    (void)::fsync(opened);
+    ::close(opened);
+  }
 }
 
 Writer::~Writer() {
@@ -152,60 +174,82 @@ Writer::~Writer() {
 
 void Writer::raw(const void* data, std::size_t size) {
   if (std::fwrite(data, 1, size, file_) != size) {
-    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the");
+    failed_ = true;
+    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the_2", std::strerror(errno));
   }
   offset_ += size;
 }
 
 void Writer::emit(std::uint8_t opcode, const std::uint8_t* head, std::size_t head_size, const std::uint8_t* data,
                   std::size_t data_size) {
-  if (compression_ == Compression::None) {
-    std::uint8_t prefix[9];
-    prefix[0] = opcode;
-    const std::uint64_t length = head_size + data_size;
-    for (int i = 0; i < 8; ++i) {
-      prefix[1 + i] = static_cast<std::uint8_t>(length >> (8 * i));
-    }
-    raw(prefix, sizeof(prefix));
-    raw(head, head_size);
-    if (data_size > 0) {
-      raw(data, data_size);
-    }
-    return;
-  }
   prefix_into(chunk_, opcode, head_size + data_size);
   chunk_.insert(chunk_.end(), head, head + head_size);
   chunk_.insert(chunk_.end(), data, data + data_size);
-  if (chunk_.size() >= chunk_size_) {
+  if (chunk_.size() >= kChunkSize) {
     flush_chunk();
   }
 }
 
-// 모아 둔 레코드를 zstd로 압축해 Chunk 레코드 하나로 쓴다.
+// 모아 둔 레코드를 Chunk 레코드 하나로 쓰고 (zstd 면 압축해서), 그 뒤에 채널마다의 MessageIndex 를 쓴다.
 void Writer::flush_chunk() {
   if (chunk_.empty()) {
     return;
   }
-#ifdef SRF_BAG_HAS_ZSTD
-  std::vector<std::uint8_t> compressed(ZSTD_compressBound(chunk_.size()));
-  const std::size_t size = ZSTD_compress(compressed.data(), compressed.size(), chunk_.data(), chunk_.size(), 3);
-  if (ZSTD_isError(size)) {
-    throw srf_engine::i18n::Error("srf.mcap.bag_zstd_cannot_compress", ZSTD_getErrorName(size));
-  }
-  compressed.resize(size);
-#else
   std::vector<std::uint8_t> compressed;
+#ifdef SRF_BAG_HAS_ZSTD
+  if (compression_ == Compression::Zstd) {
+    compressed.resize(ZSTD_compressBound(chunk_.size()));
+    const std::size_t size = ZSTD_compress(compressed.data(), compressed.size(), chunk_.data(), chunk_.size(), 3);
+    if (ZSTD_isError(size)) {
+      throw srf_engine::i18n::Error("srf.mcap.bag_zstd_cannot_compress", ZSTD_getErrorName(size));
+    }
+    compressed.resize(size);
+  }
 #endif
+  const std::string compression = compression_ == Compression::Zstd ? "zstd" : "";
+  const auto& records = compression_ == Compression::Zstd ? compressed : chunk_;
   std::vector<std::uint8_t> body;
   put_u64(body, chunk_has_message_ ? chunk_start_ : 0);
   put_u64(body, chunk_has_message_ ? chunk_end_ : 0);
   put_u64(body, chunk_.size());  // uncompressed_size
   put_u32(body, 0);              // uncompressed_crc: 계산 안 함
-  put_string(body, "zstd");
-  put_u64(body, compressed.size());
-  body.insert(body.end(), compressed.begin(), compressed.end());
-  record(kChunk, body);
+  put_string(body, compression);
+  put_u64(body, records.size());
+  const std::uint64_t chunk_at = offset_;
+  std::vector<std::uint8_t> prefix;
+  prefix_into(prefix, kChunk, body.size() + records.size());
+  raw(prefix.data(), prefix.size());
+  raw(body.data(), body.size());
+  raw(records.data(), records.size());  // 큰 본문은 복사 없이
+  const std::uint64_t chunk_end_at = offset_;
+  std::vector<std::uint8_t> offsets;  // 채널 → MessageIndex 의 자리
+  for (const auto& [channel, messages] : chunk_messages_) {
+    put_u16(offsets, channel);
+    put_u64(offsets, offset_);
+    std::vector<std::uint8_t> index;
+    put_u16(index, channel);
+    put_u32(index, static_cast<std::uint32_t>(messages.size() * 16));
+    for (const auto& [time, at] : messages) {
+      put_u64(index, time);
+      put_u64(index, at);
+    }
+    record(kMessageIndex, index);
+  }
+  std::vector<std::uint8_t> index;
+  put_u64(index, chunk_has_message_ ? chunk_start_ : 0);
+  put_u64(index, chunk_has_message_ ? chunk_end_ : 0);
+  put_u64(index, chunk_at);
+  put_u64(index, chunk_end_at - chunk_at);
+  put_u32(index, static_cast<std::uint32_t>(offsets.size()));
+  index.insert(index.end(), offsets.begin(), offsets.end());
+  put_u64(index, offset_ - chunk_end_at);
+  put_string(index, compression);
+  put_u64(index, records.size());
+  put_u64(index, chunk_.size());
+  prefix_into(chunk_index_, kChunkIndex, index.size());
+  chunk_index_.insert(chunk_index_.end(), index.begin(), index.end());
   chunk_.clear();
+  chunk_messages_.clear();
   chunk_has_message_ = false;
   ++chunk_count_;
 }
@@ -266,12 +310,11 @@ void Writer::write(std::uint16_t channel, std::uint64_t log_time_ns, std::uint64
   put_u32(scratch_, static_cast<std::uint32_t>(target.count));
   put_u64(scratch_, log_time_ns);
   put_u64(scratch_, publish_time_ns);
-  if (compression_ != Compression::None) {
-    chunk_start_ = chunk_has_message_ ? std::min(chunk_start_, log_time_ns) : log_time_ns;
-    chunk_end_ = chunk_has_message_ ? std::max(chunk_end_, log_time_ns) : log_time_ns;
-    chunk_has_message_ = true;
-  }
-  emit(kMessage, scratch_.data(), scratch_.size(), data, size);  // 압축 안 하면 본문은 복사 없이 바로 쓴다
+  chunk_start_ = chunk_has_message_ ? std::min(chunk_start_, log_time_ns) : log_time_ns;
+  chunk_end_ = chunk_has_message_ ? std::max(chunk_end_, log_time_ns) : log_time_ns;
+  chunk_has_message_ = true;
+  chunk_messages_[channel].emplace_back(log_time_ns, chunk_.size());
+  emit(kMessage, scratch_.data(), scratch_.size(), data, size);
   ++target.count;
   if (message_count_ == 0 || log_time_ns < start_time_) {
     start_time_ = log_time_ns;
@@ -280,8 +323,37 @@ void Writer::write(std::uint16_t channel, std::uint64_t log_time_ns, std::uint64
   ++message_count_;
 }
 
+void Writer::add_metadata(const std::string& name, const Metadata& values) {
+  flush_chunk();
+  std::vector<std::uint8_t> body;
+  put_string(body, name);
+  put_map(body, values);
+  const std::uint64_t at = offset_;
+  record(kMetadata, body);
+  std::vector<std::uint8_t> index;
+  put_u64(index, at);
+  put_u64(index, offset_ - at);
+  put_string(index, name);
+  prefix_into(metadata_index_, kMetadataIndex, index.size());
+  metadata_index_.insert(metadata_index_.end(), index.begin(), index.end());
+  ++metadata_count_;
+}
+
+void Writer::sync() {
+  flush_chunk();
+  if (std::fflush(file_) != 0 || (!to_disk(::fileno(file_)) && errno != EINVAL && errno != ENOTSUP)) {  // 디스크가 아닌 곳 (파이프) 은 내려보낼 것이 없다
+    failed_ = true;
+    throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the_2", std::strerror(errno));
+  }
+}
+
 void Writer::close() {
   if (file_ == nullptr) {
+    return;
+  }
+  if (failed_) {  // 반만 쓴 자리 뒤에 이으면 색인이 어긋난다: 끊긴 파일로 두면 차례로 읽힌다
+    std::fclose(file_);
+    file_ = nullptr;
     return;
   }
   flush_chunk();
@@ -294,12 +366,14 @@ void Writer::close() {
   for (const auto& channel : channels_) {
     record(kChannel, channel_body(channel));
   }
+  raw(chunk_index_.data(), chunk_index_.size());
+  raw(metadata_index_.data(), metadata_index_.size());
   std::vector<std::uint8_t> statistics;
   put_u64(statistics, message_count_);
   put_u16(statistics, static_cast<std::uint16_t>(schemas_.size()));
   put_u32(statistics, static_cast<std::uint32_t>(channels_.size()));
   put_u32(statistics, 0);  // attachments
-  put_u32(statistics, 0);  // metadata
+  put_u32(statistics, metadata_count_);
   put_u32(statistics, chunk_count_);
   put_u64(statistics, start_time_);
   put_u64(statistics, end_time_);
@@ -317,9 +391,10 @@ void Writer::close() {
   put_u32(footer, 0);  // summary_crc: 계산 안 함
   record(kFooter, footer);
   raw(kMagic, sizeof(kMagic));
+  sync();
   const bool written = std::fclose(file_) == 0;  // 버퍼에 남은 것은 여기서 나간다: 디스크가 찬 것을 여기서야 알 수 있다
   file_ = nullptr;
-  if (!written) throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the");
+  if (!written) throw srf_engine::i18n::Error("srf.mcap.bag_cannot_write_to_the_2", std::strerror(errno));
 }
 
 // ---------------------------------------------------------------------------
@@ -331,6 +406,8 @@ Reader::Reader(const std::string& path) : file_(std::fopen(path.c_str(), "rb")) 
     throw srf_engine::i18n::Error("srf.mcap.bag_cannot_open_the_file", path.c_str());
   }
   std::setvbuf(file_, nullptr, _IOFBF, 1 << 20);
+  (void)std::fseek(file_, 0, SEEK_END);
+  size_ = static_cast<std::uint64_t>(std::max(0L, std::ftell(file_)));
   rewind();
 }
 
@@ -368,7 +445,7 @@ void Reader::open_chunk(const std::uint8_t* data, std::size_t size) {
     return;
   }
 #ifdef SRF_BAG_HAS_ZSTD
-  if (compression == "zstd") {
+  if (compression == "zstd" && uncompressed_size < (1ULL << 32)) {
     chunk_.resize(uncompressed_size);
     const std::size_t out = ZSTD_decompress(chunk_.data(), chunk_.size(), records, records_size);
     if (ZSTD_isError(out)) {
@@ -411,6 +488,16 @@ bool Reader::handle(std::uint8_t opcode, const std::uint8_t* data, std::size_t s
     open_chunk(data, size);
     return false;
   }
+  if (opcode == kMetadata) {
+    const std::string name = cursor.string();
+    if (auto values = cursor.map(); cursor.ok) metadata_[name] = std::move(values);
+    return false;
+  }
+  if (opcode == kHeader) {
+    (void)cursor.string();  // profile
+    library_ = cursor.string();
+    return false;
+  }
   if (opcode != kMessage) {
     return false;
   }
@@ -425,6 +512,60 @@ bool Reader::handle(std::uint8_t opcode, const std::uint8_t* data, std::size_t s
   message.channel = &channel->second;
   message.data.assign(data + cursor.at, data + size);
   return true;
+}
+
+bool Reader::read_record(std::uint64_t at, std::uint8_t opcode) {
+  std::uint8_t prefix[9];
+  if (std::fseek(file_, static_cast<long>(at), SEEK_SET) != 0 || std::fread(prefix, 1, sizeof(prefix), file_) != sizeof(prefix) || prefix[0] != opcode) return false;
+  const std::uint64_t length = Cursor{prefix + 1, 8}.uint(8);
+  if (length > size_) return false;
+  body_.resize(static_cast<std::size_t>(length));
+  return std::fread(body_.data(), 1, body_.size(), file_) == body_.size();
+}
+
+std::optional<bool> Reader::seek(std::uint64_t time, const std::function<std::size_t(const Channel&)>& want, const std::function<void(const Message&)>& before) {
+  if (index_.empty()) {
+    Summary unused;
+    if (!read_summary(unused) || index_.empty()) {
+      index_.clear();
+      rewind();
+      return std::nullopt;
+    }
+  }
+  const auto here = std::find_if(index_.begin(), index_.end(), [&](const ChunkPlace& place) { return place.end >= time; });
+  std::map<std::uint16_t, std::size_t> missing;
+  for (const auto& [id, channel] : channels_)
+    if (const std::size_t count = want(channel); count > 0) missing[id] = count;
+  std::vector<Message> found;
+  for (auto place = here; place != index_.begin() && !missing.empty();) {
+    --place;
+    std::vector<std::uint64_t> picks;  // 청크 안의 자리
+    for (const auto& [channel, at] : place->messages) {
+      const auto need = missing.find(channel);
+      if (need == missing.end()) continue;
+      if (!read_record(at, kMessageIndex) || body_.size() < 6) throw srf_engine::i18n::Error("srf.mcap.bag_the_index_of_the");
+      const std::size_t entries = (body_.size() - 6) / 16, take = std::min(entries, need->second);  // 앞 6 바이트: 채널 · 길이
+      for (std::size_t i = entries - take; i < entries; ++i) picks.push_back(Cursor{body_.data() + 6 + 16 * i + 8, 8}.uint(8));
+      if ((need->second -= take) == 0) missing.erase(need);
+    }
+    if (picks.empty()) continue;
+    if (!read_record(place->at, kChunk)) throw srf_engine::i18n::Error("srf.mcap.bag_the_index_of_the");
+    open_chunk(body_.data(), body_.size());
+    for (const std::uint64_t at : picks) {
+      Cursor cursor{chunk_.data(), chunk_.size(), static_cast<std::size_t>(std::min<std::uint64_t>(at, chunk_.size()))};
+      const auto opcode = static_cast<std::uint8_t>(cursor.uint(1));
+      const auto length = static_cast<std::size_t>(cursor.uint(8));
+      Message message;
+      if (cursor.need(length) && handle(opcode, chunk_.data() + cursor.at, length, message)) found.push_back(std::move(message));
+    }
+  }
+  std::stable_sort(found.begin(), found.end(), [](const Message& a, const Message& b) { return a.log_time < b.log_time; });
+  for (const auto& message : found) before(message);
+  chunk_.clear();
+  chunk_at_ = 0;
+  const auto& place = here == index_.end() ? index_.back() : *here;
+  (void)std::fseek(file_, static_cast<long>(here == index_.end() ? place.at + place.length : place.at), SEEK_SET);
+  return here != index_.end();
 }
 
 bool Reader::read_summary(Summary& out) {
@@ -442,6 +583,18 @@ bool Reader::read_summary(Summary& out) {
     if (std::fread(body_.data(), 1, length, file_) != length) return false;
     Message unused;
     if (prefix[0] == kSchema || prefix[0] == kChannel) (void)handle(prefix[0], body_.data(), length, unused);
+    if (prefix[0] == kMetadataIndex) metadata_at_.push_back(Cursor{body_.data(), length}.uint(8));
+    if (prefix[0] == kChunkIndex) {
+      Cursor cursor{body_.data(), length};
+      ChunkPlace place;
+      place.start = cursor.uint(8), place.end = cursor.uint(8), place.at = cursor.uint(8), place.length = cursor.uint(8);
+      const std::size_t messages_end = static_cast<std::size_t>(cursor.uint(4)) + cursor.at;
+      while (cursor.ok && cursor.at < messages_end) {
+        const auto channel = static_cast<std::uint16_t>(cursor.uint(2));
+        place.messages.emplace_back(channel, cursor.uint(8));
+      }
+      if (cursor.ok && !place.messages.empty()) index_.push_back(std::move(place));
+    }
     if (prefix[0] != kStatistics) continue;
     Cursor cursor{body_.data(), length};
     out.messages = cursor.uint(8);
@@ -452,26 +605,34 @@ bool Reader::read_summary(Summary& out) {
     while (cursor.ok && cursor.at < counts_end) {
       const auto id = static_cast<std::uint16_t>(cursor.uint(2));
       const std::uint64_t count = cursor.uint(8);
-      if (const auto channel = channels_.find(id); count > 0 && channel != channels_.end()) out.channels.push_back(channel->second);
+      if (const auto channel = channels_.find(id); count > 0 && channel != channels_.end()) out.channels.push_back(channel->second), out.counts[id] = count;
     }
     return cursor.ok;
   }
 }
 
-Summary summary_of(const std::string& path) {
+Summary summary_of(const std::string& path, bool scan) {
   Reader reader(path);
   Summary out;
-  if (reader.read_summary(out)) return out;
+  if (reader.read_summary(out)) {
+    Message unused;
+    for (const auto at : reader.metadata_at_)
+      if (reader.read_record(at, kMetadata)) (void)reader.handle(kMetadata, reader.body_.data(), reader.body_.size(), unused);
+    out.metadata = std::move(reader.metadata_);
+    return out;
+  }
   out = {};
+  out.complete = false;
   reader.rewind();
   Message message;
-  std::set<std::uint16_t> seen;
-  while (reader.next(message)) {
+  for (bool more = reader.next(message); more; more = scan && reader.next(message)) {
     out.start = out.messages == 0 ? message.log_time : std::min(out.start, message.log_time);
     out.end = std::max(out.end, message.log_time);
     ++out.messages;
-    if (seen.insert(message.channel->id).second) out.channels.push_back(*message.channel);
+    if (++out.counts[message.channel->id] == 1) out.channels.push_back(*message.channel);
   }
+  out.synced = reader.library_ == kLibrary;
+  out.metadata = std::move(reader.metadata_);
   return out;
 }
 
@@ -506,11 +667,14 @@ bool Reader::next(Message& message) {
     if (opcode == kDataEnd || opcode == kFooter) {
       return false;
     }
-    if (opcode != kSchema && opcode != kChannel && opcode != kMessage && opcode != kChunk) {
+    if (opcode != kHeader && opcode != kMetadata && opcode != kSchema && opcode != kChannel && opcode != kMessage && opcode != kChunk) {
       if (std::fseek(file_, static_cast<long>(length), SEEK_CUR) != 0) {
         return false;
       }
       continue;
+    }
+    if (length > size_) {
+      return false;  // 깨진 길이: 파일보다 길 수는 없다
     }
     body_.resize(static_cast<std::size_t>(length));
     if (std::fread(body_.data(), 1, body_.size(), file_) != body_.size()) {

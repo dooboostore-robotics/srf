@@ -9,7 +9,7 @@ namespace {
 constexpr const char* kPlayUsage =
     "usage: srf bag play [PREFIX/=]FILE... [--server HOST:PORT] [--port PORT [--host ADDRESS] [--security on|off]]\n"
     "                    [--rate R] [--loop] [--delay SEC] [--start-paused] [--start-offset SEC] [--playback-duration SEC]\n"
-    "                    [--topics a,b] [--remap old:=new,...]\n";
+    "                    [--topics a,b] [--remap old:=new,...] [--app APP]...\n";
 
 std::string joined(const std::vector<std::string>& items) {
   std::string out;
@@ -36,6 +36,19 @@ void print_start(const srf::bag::Player& player, const srf::bag::PlayerOptions& 
   if (!commands.empty()) std::fputs(srf_engine::i18n::text("srf.play.warning_commands_are_played_too", joined(commands).c_str()).c_str(), stderr);
 }
 
+// 로봇이 지금 내고 있는 scan · odom · tf · imu 를 재생하면
+std::string mixing_text(srf_engine::Context& context, const srf::bag::Player& player, const srf_engine::net::AppFilter& to) {
+  const auto live = remote_topics(context);
+  std::string topics;
+  for (const auto& topic : player.topics())
+    if (topic.playable && srf::bag::is_slam_input(topic.type) && topic.name != "tf_static" && live.count(topic.name) != 0) topics += (topics.empty() ? "" : " · ") + topic.name;
+  if (topics.empty()) return {};
+  std::set<std::string> apps;
+  for (const auto& peer : context.peer_network()->peers()) if (to.matches(peer.id, peer.name)) apps.insert(peer.name);
+  if (apps.empty()) return {};
+  return text("srf.play.the_map_and_position_of", joined({apps.begin(), apps.end()}).c_str(), topics.c_str());
+}
+
 }  // namespace
 
 int bag_play(const srf_engine::Args& args) {
@@ -57,6 +70,7 @@ int bag_play(const srf_engine::Args& args) {
   if (args.value("--playback-duration")) options.playback_duration = args.get("--playback-duration", 0.0);
   options.start_paused = args.flag("--start-paused");
   options.quiet = true;  // 상태 줄이 말한다
+  options.to = srf_engine::net::AppFilter(args.values("--app"));  // 이 App 들에게만 (화면의 App 고르개와 같은 뜻)
   options.topics = split_commas(args.get("--topics"));  // --remap 을 줘도 파일의 이름으로 고른다
   for (const auto& rule : split_commas(args.get("--remap"))) {
     const auto at = rule.find(":=");
@@ -92,14 +106,14 @@ int bag_play(const srf_engine::Args& args) {
     if (!wait_connected(app.context(), server)) return 1;
     std::fputs(srf_engine::i18n::text("srf.play.connected_to", server).c_str(), stderr);
   }
-  if (opens) std::fputs(srf_engine::i18n::text("srf.play.listening_on", network.host, static_cast<unsigned>(app.context().peer_network()->port()), network.security ? "" : tr("srf.play.security_off_any_app_can")).c_str(), stderr);
+  if (opens) std::fputs(srf_engine::i18n::text("srf.play.listening_on", network.host.c_str(), static_cast<unsigned>(app.context().peer_network()->port()), network.security_on() ? "" : tr("srf.play.security_off_any_app_can")).c_str(), stderr);
 
-  const bool closed = opens && server.empty() && network.security && network.clients.empty();
+  const bool closed = opens && server.empty() && network.security_on() && network.clients.empty();
   const std::string waiting_for = closed ? tr("srf.play.nobody_can_connect_add_the")
                                   : opens ? text("srf.play.listening_on_port_starts_when", static_cast<unsigned>(app.context().peer_network()->port())) : text("srf.play.for_the_topic_list_of", server.c_str());
   if (closed) std::fprintf(stderr, "%s\n", waiting_for.c_str());  // 좁은 창의 상태 줄에서는 잘린다
   Keys keys;
-  StatusLine line(keys.active() ? std::vector<std::string>{tr("srf.play.space_pause"), tr("srf.play.next"), tr("srf.play.rate"), tr("srf.play.ctrl_c_quit")} : std::vector<std::string>{tr("srf.play.ctrl_c_quit")});
+  StatusLine line(keys.active() ? std::vector<std::string>{tr("srf.play.space_pause"), tr("srf.play.one_message"), tr("srf.play.shift_5_s"), tr("srf.play.rate"), tr("srf.play.ctrl_c_quit")} : std::vector<std::string>{tr("srf.play.ctrl_c_quit")});
   std::optional<Clock::time_point> first_peer;
   auto counted_at = Clock::now();
   std::uint64_t counted = 0;
@@ -107,7 +121,7 @@ int bag_play(const srf_engine::Args& args) {
   const auto show = [&] {
     const auto status = player.status();
     std::set<std::string> apps;
-    for (const auto& peer : app.context().peer_network()->peers()) apps.insert(peer.name);
+    for (const auto& peer : app.context().peer_network()->peers()) if (options.to.matches(peer.id, peer.name)) apps.insert(peer.name);
     if (const double passed = std::chrono::duration<double>(Clock::now() - counted_at).count(); passed >= 1.0) {
       per_second = static_cast<double>(status.played - counted) / passed;
       counted = status.played;
@@ -128,10 +142,22 @@ int bag_play(const srf_engine::Args& args) {
   };
   while (!g_stop.load() && !player.wait_finished(0.05)) {
     if (!first_peer && !app.context().peer_network()->peers().empty()) first_peer = Clock::now();
-    if (first_peer && Clock::now() - *first_peer > std::chrono::milliseconds(300)) connected = true;  // 상대의 구독 목록을 받을 시간
+    if (!connected && first_peer && Clock::now() - *first_peer > std::chrono::milliseconds(300)) {  // 상대의 구독 목록을 받을 시간
+      // shortcut: 처음 붙은 App 만 본다. 재생이 시작된 뒤에는 이 재생이 낸 토픽도 이웃의 목록에 있어 로봇의 것과 가를 수 없다
+      if (const auto mixing = mixing_text(app.context(), player, options.to); !mixing.empty()) line.say(mixing);
+      connected = true;
+    }
     for (auto key = keys.read(); key != Keys::None; key = keys.read()) {
       if (key == Keys::Space) player.toggle_paused();
-      if (key == Keys::Right) player.play_next();
+      if (key == Keys::Left || key == Keys::Right) {  // 재생 중이면 먼저 멈춘다
+        if (!player.is_paused()) player.pause();
+        else if (key == Keys::Right) player.play_next();
+        else player.play_previous();
+      }
+      if (key == Keys::ShiftLeft || key == Keys::ShiftRight) {
+        const auto now = player.status();
+        player.seek(std::clamp(now.time + (key == Keys::ShiftRight ? 5.0 : -5.0), now.start, now.end));
+      }
       if (key == Keys::Up) player.set_rate(player.get_rate() + 0.1);  // rosbag2_player 와 같은 폭
       if (key == Keys::Down) player.set_rate(std::max(0.1, player.get_rate() - 0.1));
     }

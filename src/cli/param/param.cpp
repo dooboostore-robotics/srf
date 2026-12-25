@@ -4,6 +4,7 @@
 #include <variant>
 
 #include "../common.hpp"
+#include "srf/bag/recorder.hpp"
 #include "srf_engine/parameter_rpc.hpp"
 #include "srf_engine/util/yaml.hpp"
 
@@ -68,14 +69,10 @@ ParamValue current(srf_engine::Context& context, const std::string& node, const 
 }  // namespace
 
 std::string param_text(const std::string& name, const ParamValue& value) {
-  std::string upper = name;
-  for (auto& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
   static constexpr const char* kinds[] = {"Boolean value is: ", "Integer value is: ", "Double value is: ", "String value is: ", "Boolean values are: ", "Integer values are: ", "Double values are: ", "String values are: "};
   static_assert(std::variant_size_v<ParamValue> == std::size(kinds));
   std::string text = std::visit([](const auto& item) { return text_of(item); }, value);
-  const bool holds_text = std::holds_alternative<std::string>(value) || std::holds_alternative<std::vector<std::string>>(value);
-  for (const char* word : {"TOKEN", "KEY", "PASSWORD", "SECRET"})
-    if (holds_text && upper.find(word) != std::string::npos) text = "<hidden>";
+  if (srf_engine::secret_parameter(name, value)) text = srf_engine::kHiddenParam;
   return kinds[value.index()] + text;
 }
 

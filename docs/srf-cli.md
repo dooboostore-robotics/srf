@@ -68,7 +68,7 @@ srf bag record [-a | TOPIC...] -o FILE   Record    ┐
 srf bag play FILE...                     Replay    │  Details: bag.md
 srf bag info FILE...                     Summary   │
 srf bag export FILE... --format …        Export    │
-srf bag report FILE... [-o report.html]  Report    ┘
+srf bag report FILE... [-o FILE.html]    Report    ┘
 srf -h | --help                      Usage
 ```
 
@@ -354,7 +354,7 @@ Record, replay, summary, export and report are documented with their options in 
 | `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
-| `bag report FILE...` | `-o report.html` (default `report.html`) |
+| `bag report FILE...` | `--compare FILE`, `-o FILE.html` (no page without it) |
 
 Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `1000` · `64K` · `500M` · `1G`.
 
@@ -400,4 +400,4 @@ One subcommand = one file. To add a new command:
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`; `collect.cpp` finds the Apps
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)
-- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`, `summary.cpp` (shared by `info` and `report`); the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)
+- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`, `summary.cpp` (what `report` measures); the `srf::bag` library is in [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)

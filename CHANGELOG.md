@@ -11,13 +11,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - `srf topic echo -i` and `srf topic info -v` show the id of a node, `lidar_front#3f2a1c`, and `--app 'pak:lidar_front#3f2a1c'` takes it.
 - `--app APP` in `srf topic echo`, `hz`, `relay` and `srf bag record` (`RecorderOptions::from`): only what that App, or one node of it (`pak:lidar_front`), publishes.
+- `srf bag record -a` and `Recorder` record everything that happened: service calls and actions, the parameters, nodes and Apps, next to all topics. Secrets are left out and counted. `srf bag report` shows the calls and the Apps.
+- `srf::bag::BagNode`: records and replays inside a running App by services (`bag/list`, `bag/inspect`, `bag/open`, `bag/record` …), for the Bag panel of srf-viz. `PlayerOptions::to` limits who receives a replay.
 - `srf bag export --format frames`: for another program, JSON lines with the bytes of each image right after its line, also to standard output (`-o -`). `--start`, `--end` and `--every` cut the range for every format.
 - `srf bag export` and `srf bag report` never write over a recording: an `-o` that is an existing `.mcap` file is refused.
 - `srf bag record` and the `Recorder` inside an app never write over a file: a name that exists is refused, also a recording that was cut off, and with split files any `run1_N.mcap`.
 - `srf bag export` and `srf bag report` fail when the disk is full. They said "exported" and ended with 0.
 - `srf bag play` pauses when the E-STOP of a connected robot is pressed (`hardware/e_stop`). A person resumes it.
 - The help, notices and errors of `srf` in English or Korean, by the language of the system or `--lang en|ko`.
-- `srf bag play`: pause, step, rate and seek with keys (Space, →, ↑ ↓) and with the services of ROS 2's `rosbag2_player`; `--delay`, `--start-paused`, `--playback-duration`; the state on the latched topic `rosbag2_player/status`.
+- Recordings survive a power cut: written in indexed chunks and flushed to the disk every second, so about the last second is lost. `info`, `play` and `report` say when a recording was cut off.
+- A recording says what it is missing: messages dropped because the disk was too slow, and messages of unknown types, per topic (`srf bag report`). What waits for the disk is limited to a quarter of the memory.
+- `srf bag report` prints what looks wrong in a recording and tables for topics, images, IMU, lidar, movement and commands; `--compare` puts two recordings side by side; a web page is written only with `-o`. `srf bag info` reads only the end of the file.
+- `srf bag play`: pause, step, rate and seek with keys (Space, ← →, Shift+← →, ↑ ↓) and with the services of ROS 2's `rosbag2_player`; `--delay`, `--start-paused`, `--playback-duration`; the state on the latched topic `rosbag2_player/status`.
 - `srf bag play real/=a.mcap sim/=b.mcap`: recordings side by side, each under its own topic name.
 - `srf bag play --port PORT`: the player opens a port and apps attach to it, as to a robot.
 - `srf bag play` and `srf bag record` show their state on a line that stays at the bottom of the terminal.

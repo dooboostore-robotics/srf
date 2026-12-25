@@ -109,6 +109,9 @@ std::map<std::string, std::string> remote_topics(srf_engine::Context& context) {
 const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic) {
   for (int attempt = 0; attempt < 10 && !g_stop.load(); ++attempt) {
     const auto topics = remote_topics(context);
+    if (topic.ends_with(srf_engine::SERVICE_EVENT_SUFFIX))  // 토픽 목록에는 없다: 서비스가 있으면 있다
+      for (const auto& service : context.peer_network()->remote_services())
+        if (topic == service + srf_engine::SERVICE_EVENT_SUFFIX) return srf_engine::net::find_topic_type(typeid(srf_engine::msgs::ServiceEvent));
     if (const auto found = topics.find(topic); found != topics.end()) {
       const auto* codec = srf_engine::net::find_topic_type(found->second);
       if (codec == nullptr) {
@@ -161,6 +164,10 @@ std::string link_stats(const srf_engine::Json& link) {
   return text;
 }
 
+std::string cut_text(bool synced) {
+  return synced ? tr("srf.common.cut_off_while_recording_power")
+                : tr("srf.common.cut_off_while_recording_power_2");
+}
 void refuse_recording(const std::string& output, const std::vector<std::string>& recordings) {
   for (const auto& recording : recordings) {
     std::error_code unknown;

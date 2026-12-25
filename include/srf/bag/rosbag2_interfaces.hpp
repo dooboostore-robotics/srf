@@ -36,6 +36,10 @@ struct PlayNextRequest {};
 struct PlayNextResponse {
   bool success = false;  // 멈춰 있지 않으면 false
 };
+struct PlayPreviousRequest {};  // ROS 2 에는 없다
+struct PlayPreviousResponse {
+  bool success = false;
+};
 struct SeekRequest {
   srf_engine::msgs::Time time = 0.0;  // 녹화된 시각 (초): 상태 토픽의 start ~ end
 };
@@ -70,7 +74,7 @@ void add(std::string_view name) {
 }  // namespace srf::bag::rosbag2_interfaces
 
 #define SRF_BAG_SERVICE(X) \
-  X(Pause) X(Resume) X(TogglePaused) X(IsPaused) X(GetRate) X(SetRate) X(PlayNext) X(Seek)
+  X(Pause) X(Resume) X(TogglePaused) X(IsPaused) X(GetRate) X(SetRate) X(PlayNext) X(PlayPrevious) X(Seek)
 #define SRF_BAG_NAME(S)                                                                                         \
   SRF_MESSAGE_NAME(srf::bag::rosbag2_interfaces::S##Request, "rosbag2_interfaces/srv/" #S "_Request")   \
   SRF_MESSAGE_NAME(srf::bag::rosbag2_interfaces::S##Response, "rosbag2_interfaces/srv/" #S "_Response")

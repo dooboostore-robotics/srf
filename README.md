@@ -258,25 +258,26 @@ scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 
 ```bash
 srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # record (MCAP; all but the robot terminal)
-srf bag info run1.mcap                                   # analyze
+srf bag info run1.mcap                                   # length, topics, counts
 srf bag play run1.mcap --server 127.0.0.1:9000            # replay
 srf bag play run1.mcap --remap scan:=scan_old            # replay under another name
 srf bag play run1.mcap --port 9000 --config player.yaml  # apps attach to the player, as to a robot
 srf bag export run1.mcap --format csv -o out/            # export (jsonl / csv / foxglove)
-srf bag report run1.mcap -o report.html                  # summary report
+srf bag report run1.mcap                                 # what is wrong with it (-o page.html: with charts)
 ```
 
 ```text
 $ srf bag info run1.mcap        # six seconds of the recycling-ws simulator
 file:      run1.mcap
 size:      737.3 KB
+start:     2026-12-24 21:10:03
 duration:  5.79 s
 messages:  1572
 
-topic                        type                                 count        Hz       size  gaps (>3x median)
-odom                         nav_msgs/Odometry                      194      33.3   137.7 KB  0
-tf                           tf2_msgs/TFMessage                    1320     228.2   462.2 KB  51 (max 0.02s)
-scan                         sensor_msgs/LaserScan                   58      10.0    87.4 KB  0
+topic                                type                                   count        Hz
+odom                                 nav_msgs/Odometry                        194      33.5
+tf                                   tf2_msgs/TFMessage                      1320     228.0
+scan                                 sensor_msgs/LaserScan                     58      10.0
 ```
 
 Files are standard MCAP, so the `mcap` CLI and Foxglove open them too. To record inside the robot process instead (nothing is lost when WiFi drops), add the `srf::bag::Recorder` extension to your `srf_engine::App` and link `srf::bag`. Details in [docs/bag.md](docs/bag.md).

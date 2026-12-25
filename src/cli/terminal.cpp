@@ -77,6 +77,12 @@ void StatusLine::leave() {
   rows_ = 0;
 }
 
+void StatusLine::say(const std::string& text) {
+  leave();
+  put(text + "\n");
+  state_.clear();
+}
+
 void StatusLine::show(const std::string& state, const std::vector<std::string>& parts) {
   const auto now = std::chrono::steady_clock::now();
   const bool changed = state != state_;
@@ -124,7 +130,9 @@ Keys::Key Keys::read() {
   if (c == ' ') return Space;
   char rest[2] = {};
   if (c != '\033' || ::read(STDIN_FILENO, rest, 2) != 2 || (rest[0] != '[' && rest[0] != 'O')) return None;
-  return rest[1] == 'A' ? Up : rest[1] == 'B' ? Down : rest[1] == 'C' ? Right : None;
+  char more[3] = {};  // Shift+화살표 = ESC [ 1 ; 2 C
+  if (rest[1] == '1') return ::read(STDIN_FILENO, more, 3) != 3 || more[0] != ';' || more[1] != '2' ? None : more[2] == 'C' ? ShiftRight : more[2] == 'D' ? ShiftLeft : None;
+  return rest[1] == 'A' ? Up : rest[1] == 'B' ? Down : rest[1] == 'C' ? Right : rest[1] == 'D' ? Left : None;
 }
 
 }  // namespace srf::cli

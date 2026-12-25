@@ -39,11 +39,14 @@ endif()
 get_target_property(SRF_ENGINE_SOURCE_DIR srf_engine SOURCE_DIR)
 
 # srf::bag — MCAP record / replay (like rosbag2_cpp). Apps link it to record in-process; `srf bag` uses it too.
+# srf-viz may have added the library already (its Bag panel, without the command): then only the rest is built here.
+if(NOT TARGET srf_bag)
 find_package(Threads REQUIRED)
 add_library(srf_bag STATIC
   src/bag/mcap.cpp
   src/bag/recorder.cpp
-  src/bag/player.cpp)
+  src/bag/player.cpp
+  src/bag/bag_node.cpp)
 add_library(srf::bag ALIAS srf_bag)
 target_include_directories(srf_bag PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
@@ -61,8 +64,11 @@ if(ZSTD_INCLUDE_DIR AND ZSTD_LIBRARY)
 else()
   message(STATUS "srf bag: zstd not found — recording without compression")
 endif()
+install(TARGETS srf_bag ARCHIVE DESTINATION lib)
+install(DIRECTORY include/ DESTINATION include)
+endif()
 
-if(SRF_BUILD_TESTS)
+if(SRF_BUILD_TESTS AND NOT TARGET srf_bag_tests)
   add_executable(srf_bag_tests tests/test_bag.cpp tests/test_echo.cpp tests/test_param.cpp src/cli/app/server.cpp src/cli/common.cpp src/cli/terminal.cpp src/cli/param/param.cpp src/cli/topic/echo.cpp src/cli/bag/export.cpp src/cli/bag/report.cpp src/cli/bag/summary.cpp
     ${SRF_ENGINE_SOURCE_DIR}/tests/test_main.cpp)
   target_include_directories(srf_bag_tests PRIVATE ${SRF_ENGINE_SOURCE_DIR}/tests)
@@ -72,7 +78,7 @@ if(SRF_BUILD_TESTS)
 endif()
 
 # The `srf` command: one executable, one folder per sub-command (bag/, topic/, service/, param/).
-if(SRF_BUILD_TOOLS)
+if(SRF_BUILD_TOOLS AND NOT TARGET srf_cli)
   add_executable(srf_cli
     src/main.cpp
     src/cli/common.cpp
@@ -103,9 +109,6 @@ if(SRF_BUILD_TOOLS)
   target_compile_options(srf_cli PRIVATE -Wall -Wextra)
   install(TARGETS srf_cli RUNTIME DESTINATION bin)
 endif()
-
-install(TARGETS srf_bag ARCHIVE DESTINATION lib)
-install(DIRECTORY include/ DESTINATION include)
 
 # Workspace build: when srf is the top-level project and other srf repos sit next to it,
 # build them too (navigation, arm, viewers, simulator) — one build directory for the whole stack.

@@ -20,6 +20,7 @@ class StatusLine {
 
   // parts: 앞의 것이 중요하다. 좁으면 뒤부터 뺀다. state 가 바뀌면 파이프에도 바로 찍는다
   void show(const std::string& state, const std::vector<std::string>& parts);
+  void say(const std::string& text);  // 상태 줄 위에 한 줄. 상태 줄은 다음 show 가 다시 그린다
 
  private:
   void leave();
@@ -34,7 +35,7 @@ class StatusLine {
 // 바로바로 읽는 키. 표준 입력이 터미널이고 앞에서 돌 때만 켜고, 사라질 때 터미널 설정을 되돌린다
 class Keys {
  public:
-  enum Key { None, Space, Right, Up, Down };
+  enum Key { None, Space, Left, Right, ShiftLeft, ShiftRight, Up, Down };
   Keys();
   ~Keys();
   Keys(const Keys&) = delete;

@@ -41,7 +41,7 @@ std::vector<std::string> split_commas(const std::string& text);
 srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name);
 // 이 명령의 비밀키 (--secret-key-file) 와 다른 App 을 거쳐 닿는 App 들의 공개키 (--app-public-key App=공개키, 여럿이면 되풀이). --config app.yaml 의 network 절이 나머지를 채운다 (encrypt 도).
 //   돌려주는 것: 그 절에 적힌 서버들 (붙지는 않는다 — server_public_key 가 주소로 공개키를 찾는 데)
-//   opens: 자기 문도 여는 명령 (srf bag play --port): 붙어도 되는 App 은 그 파일의 network.clients, 보안은 --security · 그 파일 · 켬 차례 (srf app run router 와 같다)
+//   opens: 자기 문도 여는 명령 (srf bag play --port): 붙어도 되는 App 은 그 파일의 network.clients, 보안은 --security · 그 파일 · 끔 차례 (srf app run router 와 같다)
 std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network, bool opens = false);
 std::string server_public_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address);  // --server-public-key, 없으면 known, 모르면 ""
 bool wait_connected(srf_engine::Context& context, const std::string& robot, double seconds = 5.0);
@@ -49,6 +49,7 @@ std::map<std::string, std::string> remote_topics(srf_engine::Context& context); 
 const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic);  // 원격 토픽의 코덱
 std::vector<std::string> app_services(srf_engine::Context& context);  // 닿는 App 마다의 srf/apps/<id>. 광고가 중계로 다 퍼질 때까지 기다린다 (최대 3 초)
 std::string human_bytes(double bytes);
+std::string cut_text(bool synced);  // 끝을 맺지 못한 녹화를 사람에게
 void refuse_recording(const std::string& output, const std::vector<std::string>& recordings);  // 쓸 파일이 읽는 녹화이거나 이미 있는 .mcap 이면 던진다: 녹화는 다시 못 찍는다
 std::string short_bytes(double bytes);  // "1.2K" (표 한 칸)
 std::string link_stats(const srf_engine::Json& link);  // srf/apps/<id> 의 연결 하나: 왕복 지연 · 속도 (그 App 에서 본 것: ↑ 보냄 ↓ 받음)

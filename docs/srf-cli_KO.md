@@ -68,7 +68,7 @@ srf bag record [-a | TOPIC...] -o FILE   Record    ┐
 srf bag play FILE...                     Replay    │  Details: bag.md
 srf bag info FILE...                     Summary   │
 srf bag export FILE... --format …        Export    │
-srf bag report FILE... [-o report.html]  Report    ┘
+srf bag report FILE... [-o FILE.html]    Report    ┘
 srf -h | --help                      Usage
 ```
 
@@ -354,7 +354,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 | `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |
-| `bag report FILE...` | `-o report.html` (기본 `report.html`) |
+| `bag report FILE...` | `--compare FILE`, `-o FILE.html` (없으면 웹 페이지를 쓰지 않는다) |
 
 시간은 `30`(초) · `90s` · `10m` · `1h`로, 크기는 `1000` · `64K` · `500M` · `1G`로 쓴다.
 
@@ -400,4 +400,4 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`. `collect.cpp`가 App들을 찾는다
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)
 - [`src/cli/service/call.cpp`](../src/cli/service/call.cpp)
-- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`, `summary.cpp`(`info`와 `report`가 함께 쓴다). `srf::bag` 라이브러리는 [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)에 있다
+- [`src/cli/bag/`](../src/cli/bag/) — `record/play/info/export/report.cpp`, `summary.cpp`(`report`가 재는 것). `srf::bag` 라이브러리는 [`include/srf/bag/`](../include/srf/bag/) · [`src/bag/`](../src/bag/)에 있다
