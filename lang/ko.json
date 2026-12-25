@@ -120,6 +120,7 @@
   "all topics": "모든 토픽",
   "an MCAP file with JSON messages, for Foxglove": "JSON 메시지가 든 MCAP 파일, Foxglove용",
   "another protocol: v%d, this srf has v%d": "규격이 다르다: v%d, 이 srf는 v%d",
+  "bag: %s is already there, and a recording is not overwritten: choose another name": "bag: %s: 이미 있는 녹화다. 덮어쓰지 않으니 다른 이름을 적어라",
   "bag: cannot open the file: %s": "bag: 파일을 열 수 없다: %s",
   "bag: cannot write to the file": "bag: 파일에 쓰지 못했다",
   "bag: loop cannot drive the clock: simulated time does not go back": "bag: loop는 시계를 움직일 수 없다: 시뮬레이션 시간은 되돌아가지 않는다",

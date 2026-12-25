@@ -13,6 +13,7 @@
 #include "srf_engine/context.hpp"
 #include "srf_engine/log/log.hpp"
 #include "srf_engine/net/topic_codec.hpp"
+#include "srf_engine/util/i18n.hpp"
 
 namespace srf::bag {
 
@@ -24,9 +25,22 @@ Recorder::Recorder(RecorderOptions options)
 Recorder::~Recorder() { shutdown(); }
 
 void Recorder::start(srf_engine::Context& context) {
-  context_ = &context;
-  files_.push_back(file_path(0));
-  writer_ = std::make_unique<Writer>(files_.back(), options_.compress ? Compression::Zstd : Compression::None);
+  const std::string first = file_path(0);
+  if (first != options_.path) {  // 나누는 녹화: 뒤 번호 (run1_3.mcap) 만 남아 있어도 도중에 부딪힌다
+    const std::filesystem::path path(first);
+    const std::string head = std::filesystem::path(options_.path).stem().string() + "_", tail = path.extension().string();
+    std::error_code missing;  // 폴더가 없으면 아래에서 못 연다고 한다
+    for (const auto& entry : std::filesystem::directory_iterator(path.has_parent_path() ? path.parent_path() : ".", missing)) {
+      const std::string name = entry.path().filename().string();
+      if (name.size() > head.size() + tail.size() && name.starts_with(head) && name.ends_with(tail) &&
+          name.find_first_not_of("0123456789", head.size()) == name.size() - tail.size()) {
+        throw srf_engine::i18n::Error("bag: %s is already there, and a recording is not overwritten: choose another name", entry.path().c_str());
+      }
+    }
+  }
+  writer_ = std::make_unique<Writer>(first, options_.compress ? Compression::Zstd : Compression::None);
+  context_ = &context;  // 연 뒤에: 못 열었으면 shutdown 이 할 일이 없다
+  files_.push_back(first);
   thread_ = std::thread([this] {
     try {
       run();
@@ -109,13 +123,12 @@ void Recorder::run() {
   const auto rotate = [&] {
     closed_bytes += writer_->bytes();
     writer_->close();
-    std::string next;
+    const std::string next = file_path(files_.size());  // files_ 를 바꾸는 것은 이 스레드뿐
+    writer_ = std::make_unique<Writer>(next, options_.compress ? Compression::Zstd : Compression::None);
     {
       std::lock_guard<std::mutex> lock(mutex_);
-      files_.push_back(file_path(files_.size()));
-      next = files_.back();
+      files_.push_back(next);  // 연 뒤에: 거절된 이름은 우리 파일이 아니다
     }
-    writer_ = std::make_unique<Writer>(next, options_.compress ? Compression::Zstd : Compression::None);
     channels.clear();
     file_has_message = false;
     std::multimap<std::uint64_t, std::pair<std::uint16_t, const std::vector<std::uint8_t>*>> again;  // 시각 순: 한 토픽을 여럿이 내도 마지막 값이 마지막에 남게

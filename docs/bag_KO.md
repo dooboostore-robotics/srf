@@ -69,6 +69,8 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format frames -o - [--start 초] [--end 초] [--every 초]` | 다른 프로그램이 이어 읽을 때: JSONL 과 같은 줄이고, 영상은 줄 (`"bytes":N`) 바로 뒤에 바이트 N개가 온다. `-` 는 표준 출력이다. `--start`, `--end` (`time` 과 같은 녹화 시각) 와 `--every` (토픽마다 영상을 그 초에 한 장까지) 는 모든 형식에서 된다 |
 | `srf bag report FILE... -o report.html` | 한 쪽짜리 요약 보고서: 토픽 표, 초당 메시지 그래프, 빈 구간, 경고 / 오류 로그, odom 궤적 |
 
+이미 있는 이름이면 녹화를 시작하지 않는다. 끊긴 녹화도, 파일을 나눌 때 `run1_N.mcap`이 하나라도 남아 있어도 그렇다. `srf bag record`와 앱 안의 `Recorder`가 같으니, 되풀이해 녹화하는 스크립트는 새 이름을 준다. 예: `-o "run-$(date +%Y%m%d-%H%M%S).mcap"`.
+
 공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
 
 ## 재생 조작하기

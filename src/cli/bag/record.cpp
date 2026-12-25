@@ -24,6 +24,8 @@ int bag_record(const srf_engine::Args& args) {
   auto* recorder_ptr = recorder.get();
   srf_engine::App app(nullptr, peer_options(args, "srf_bag_record"), srf_engine::extensions(std::move(recorder)));
   if (!wait_connected(app.context(), robot)) {
+    app.shutdown();
+    for (const auto& file : recorder_ptr->files()) std::filesystem::remove(file);  // 방금 만든, 이 명령의 로그뿐인 파일: 남으면 같은 이름으로 다시 못 한다
     return 1;
   }
   // 로봇이 이 토픽들을 보내도록 구독한다 (콜백은 비어 있고, 녹화는 Recorder의 탭이 한다).

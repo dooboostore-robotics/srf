@@ -1,5 +1,9 @@
+#include <sys/resource.h>
+#include <unistd.h>
+
 #include <atomic>
 #include <cmath>
+#include <csignal>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -26,7 +30,7 @@
 namespace {
 
 std::string temp_path(const std::string& name) {
-  return (std::filesystem::temp_directory_path() / ("srf_bag_test_" + name)).string();
+  return (std::filesystem::temp_directory_path() / ("srf_bag_test_" + std::to_string(::getpid()) + "_" + name)).string();  // 앞 시험이 남긴 파일은 덮지 않는다
 }
 
 // 생성 중에 latched map을 내고, 타이머 대신 직접 scan을 10번 낸다.
@@ -799,10 +803,50 @@ SRF_TEST(bag_export_frames_keeps_image_bytes_inside_the_asked_range) {
     const auto fails = [](auto run, std::vector<std::string> args) {
       try { return run(srf_engine::Args(args)) != 0; } catch (const std::exception&) { return true; }
     };
-    for (const std::string format : {"jsonl", "frames", "foxglove"}) CHECK(fails(srf::cli::bag_export, {path, "--format", format, "-o", "/dev/full"}));
+    for (const std::string format : {"jsonl", "frames"}) CHECK(fails(srf::cli::bag_export, {path, "--format", format, "-o", "/dev/full"}));
+    // .mcap 은 새 파일에만 쓴다: 장치 대신 파일 크기를 막는다
+    struct rlimit before_limit{};
+    ::getrlimit(RLIMIT_FSIZE, &before_limit);
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    const std::string small = temp_path("frames_small.mcap");
+    const struct rlimit limit{16, before_limit.rlim_max};
+    ::setrlimit(RLIMIT_FSIZE, &limit);
+    const bool failed = fails(srf::cli::bag_export, {path, "--format", "foxglove", "-o", small});
+    ::setrlimit(RLIMIT_FSIZE, &before_limit);
+    std::signal(SIGXFSZ, handler);
+    CHECK(failed);
+    std::filesystem::remove(small);
     CHECK(fails(srf::cli::bag_export, {path, "--format", "csv", "-o", folder}));
     CHECK(fails(srf::cli::bag_report, {path, "-o", "/dev/full"}));
     std::filesystem::remove_all(folder);
   }
   for (const auto& file : {path, cut, out, other_name}) std::filesystem::remove(file);
+}
+
+SRF_TEST(bag_never_writes_over_a_recording) {
+  const auto bytes_of = [](const std::string& file) { std::ifstream in(file, std::ios::binary); return std::string(std::istreambuf_iterator<char>(in), {}); };
+  const auto refused = [](auto run) {
+    try { run(); } catch (const std::exception& error) { return std::string(error.what()).find("not overwritten") != std::string::npos; }
+    return false;
+  };
+  const std::string path = temp_path("keep.mcap"), later = temp_path("keep_3.mcap");
+  std::ofstream(path) << "cut off";  // 끊긴 녹화도 녹화다
+  const auto record = [&](double max_duration) {
+    srf::bag::RecorderOptions options;
+    options.path = path;
+    options.max_duration = max_duration;
+    options.quiet = true;
+    srf_engine::App app(nullptr, {}, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(options)));
+  };
+  CHECK(refused([&] { srf::bag::Writer writer(path); }));
+  CHECK(refused([&] { record(0.0); }));
+  std::ofstream(later) << "cut off";  // 나누는 녹화가 나중에 닿을 이름
+  CHECK(refused([&] { record(1.0); }));
+  CHECK(!std::filesystem::exists(temp_path("keep_0.mcap")));
+  CHECK_EQ(std::string("cut off"), bytes_of(path));
+  CHECK_EQ(std::string("cut off"), bytes_of(later));
+  std::filesystem::remove(later);
+  record(1.0);
+  CHECK(std::filesystem::exists(temp_path("keep_0.mcap")));
+  for (const auto& file : {path, temp_path("keep_0.mcap")}) std::filesystem::remove(file);
 }

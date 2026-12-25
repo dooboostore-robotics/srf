@@ -69,6 +69,8 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format frames -o - [--start S] [--end S] [--every S]` | For another program: the JSONL lines, and after the line of an image (`"bytes":N`) its N bytes. `-` is standard output. `--start`, `--end` (recorded time, as in `time`) and `--every` (images of a topic at most once per S seconds) work with every format |
 | `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
+A name that exists is refused before anything is recorded, also when that recording was cut off or, with split files, when any `run1_N.mcap` is there. `srf bag record` and the `Recorder` inside an app do the same, so a script that records again needs a new name, for example `-o "run-$(date +%Y%m%d-%H%M%S).mcap"`.
+
 Common options: `--server HOST:PORT` (default: env var `SRF_SERVER`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for an App that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
 ## Controlling the replay

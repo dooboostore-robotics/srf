@@ -1,6 +1,7 @@
 #include "srf/bag/mcap.hpp"
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
 #include <set>
 #include <stdexcept>
@@ -127,7 +128,10 @@ Writer::Writer(const std::string& path, Compression compression, std::size_t chu
   if (compression_ == Compression::Zstd && !zstd_available()) {
     throw srf_engine::i18n::Error("bag: this build has no zstd. Install libzstd and build again.");
   }
-  file_ = std::fopen(path.c_str(), "wb");
+  file_ = std::fopen(path.c_str(), "wbx");  // x: 있는 파일은 열지 않는다 (O_EXCL). 끊긴 녹화도 그대로 남는다
+  if (file_ == nullptr && errno == EEXIST) {
+    throw srf_engine::i18n::Error("bag: %s is already there, and a recording is not overwritten: choose another name", path.c_str());
+  }
   if (file_ == nullptr) {
     throw srf_engine::i18n::Error("bag: cannot open the file: %s", path.c_str());
   }
