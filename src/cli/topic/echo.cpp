@@ -70,10 +70,10 @@ std::string origin_text(const srf_engine::net::MessageOrigin& origin) {
 
 int topic_echo(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--robot HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--server HOST:PORT]\n");
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   const std::string topic = args.positional()[0];
   const std::string field = args.get("--field");
   const bool full_length = args.flag("--full-length");

@@ -53,7 +53,7 @@ std::string loop_text(const std::string& input, const std::string& output, const
 int topic_relay(const srf_engine::Args& args) {
   const auto topics = args.positional();
   if (topics.size() != 2) {
-    std::fprintf(stderr, "usage: srf topic relay INPUT OUTPUT [--robot HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf topic relay INPUT OUTPUT [--server HOST:PORT]\n");
     return 2;
   }
   const std::string input = topics[0], output = topics[1];
@@ -61,7 +61,7 @@ int topic_relay(const srf_engine::Args& args) {
     std::fprintf(stderr, "srf: 입력과 출력이 같다 ('%s') — 자기 출력을 다시 받아 끝없이 돈다\n", input.c_str());
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   std::atomic<std::uint64_t> count{0};
   auto options = peer_options(args, "srf_topic_relay");
   srf_engine::App app(nullptr, options);

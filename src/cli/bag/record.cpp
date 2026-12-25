@@ -7,11 +7,11 @@ int bag_record(const srf_engine::Args& args) {
   const std::string path = args.get("-o", args.get("--output"));
   const bool all = args.flag("-a");
   if (path.empty() || (!all && args.positional().empty())) {
-    std::fprintf(stderr, "usage: srf bag record [-a | TOPIC...] -o FILE [--robot HOST:PORT] [--duration SEC] [--compress]\n"
+    std::fprintf(stderr, "usage: srf bag record [-a | TOPIC...] -o FILE [--server HOST:PORT] [--duration SEC] [--compress]\n"
                          "                      [--max-size 500M] [--max-duration 10m]\n");
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   const double duration = parse_duration(args.get("--duration", "0"));
   srf::bag::RecorderOptions recorder_options;
   recorder_options.path = path;

@@ -106,13 +106,13 @@ int param(const srf_engine::Args& args, const std::string& command) {
   const auto words = args.positional();
   const std::size_t least = command == "list" ? 0 : command == "get" ? 2 : 3;
   if (words.size() < least || words.size() > std::max<std::size_t>(least, 1)) {
-    std::fprintf(stderr, "usage: srf param list [NODE] | get NODE NAME | set NODE NAME VALUE   [--app APP]... [--robot HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf param list [NODE] | get NODE NAME | set NODE NAME VALUE   [--app APP]... [--server HOST:PORT]\n");
     return 2;
   }
   const srf_engine::net::AppFilter app(args.values("--app"));
   srf_engine::App cli(nullptr, peer_options(args, "srf_param"));
   auto& context = cli.context();
-  if (!wait_connected(context, robot_address(args))) return 1;
+  if (!wait_connected(context, server_address(args))) return 1;
   if (command == "list") {
     std::set<std::string> nodes(words.begin(), words.end());
     if (nodes.empty()) {

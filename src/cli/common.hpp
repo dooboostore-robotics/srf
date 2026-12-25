@@ -1,6 +1,6 @@
 #pragma once
 
-// srf 명령 공용: 인자 해석, --robot, 피어 연결, 원격 토픽 목록.
+// srf 명령 공용: 인자 해석, --server, 피어 연결, 원격 토픽 목록.
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -30,7 +30,7 @@ extern std::atomic<bool> g_stop;  // Ctrl+C
 
 // 값 없는 플래그 (나머지 "-x 값" 은 옵션)
 inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-i", "--include-message-info", "-v", "--verbose", "-h", "--help"};
-std::string robot_address(const srf_engine::Args& args);  // --robot (auto = 자동 발견), 없으면 SRF_ROBOT, 없으면 127.0.0.1:9000
+std::string server_address(const srf_engine::Args& args);  // --server (auto = 자동 발견), 없으면 SRF_SERVER, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
 // 로봇에 붙는 Context 설정 (열쇠까지).
 srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name);

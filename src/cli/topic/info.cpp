@@ -37,10 +37,10 @@ void print_endpoint(const srf_engine::net::AppEndpoint& endpoint) {
 // srf topic info [-v] TOPIC — 형 · 발행자 수 · 구독 수, -v 면 하나하나 (ros2 topic info 와 같다)
 int topic_info(const srf_engine::Args& args) {
   if (args.positional().size() != 1) {
-    std::fprintf(stderr, "usage: srf topic info [-v] TOPIC [--robot HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf topic info [-v] TOPIC [--server HOST:PORT]\n");
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   const std::string topic = args.positional()[0];
   srf_engine::App app(nullptr, peer_options(args, "srf_topic"));
   if (!wait_connected(app.context(), robot)) {

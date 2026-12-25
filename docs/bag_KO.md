@@ -5,9 +5,9 @@
 로봇에 흐르는 토픽을 파일로 담고, 다시 재생하고, 들여다본다. 파일은 공개 표준인 **MCAP**이라 `mcap` CLI나 Foxglove 같은 도구로도 열린다.
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000   # record (stop with Ctrl+C)
+srf bag record -a -o run1.mcap --server 192.168.0.10:9000   # record (stop with Ctrl+C)
 srf bag info run1.mcap                                      # what's inside
-srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # replay
+srf bag play run1.mcap --server 127.0.0.1:9000 --rate 2      # replay
 ```
 
 로봇 코드는 고칠 필요가 없다. 로봇 앱이 PeerNetwork로 듣고 있기만 하면 된다(`--port 9000`).
@@ -66,7 +66,7 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format foxglove -o fg.mcap` | 메시지가 JSON인 MCAP — Foxglove에서 그래프로 볼 때 |
 | `srf bag report FILE... -o report.html` | 한 쪽짜리 요약 보고서: 토픽 표, 초당 메시지 그래프, 빈 구간, 경고 / 오류 로그, odom 궤적 |
 
-공통 옵션: `--robot HOST:PORT` (기본: 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 로봇용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
+공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
 
 ## ROS 2와 같이 쓰기 — `srf_bag_to_ros2`
 
@@ -98,7 +98,7 @@ srf topic echo rosout     # live log (including file:line)
 
 ## 녹화하는 두 가지 방법
 
-| | 원격 (`srf bag record --robot`) | 로봇 프로세스 안 (`Recorder`) |
+| | 원격 (`srf bag record --server`) | 로봇 프로세스 안 (`Recorder`) |
 |---|---|---|
 | 코드 고치기 | 없음 | 한 줄 (default-ws에서는 `srf_default_ws_real --record PATH`) |
 | 데이터가 가는 길 | 로봇 → PeerNetwork (TCP) → PC의 파일 | 내기 → 엿듣기 → 쓰는 스레드 → 로봇 디스크 |
@@ -191,7 +191,7 @@ srf-engine의 `srf_perf`에 있던 `intra.publish_deliver_recording`으로 쟀�
 
 - 액션 이벤트 녹화 (액션마다 codec이 따로 있어서 지금은 `unsupported`로 센다)
 - 색인 (Chunk Index / Message Index) — 큰 파일을 재생할 때 원하는 시각으로 바로 건너뛰기
-- 원격 녹화(`srf bag record --robot`)는 WiFi가 끊긴 동안 아무것도 담지 못한다. 빠짐없이 필요하면 앱 안의 `Recorder`를 쓴다.
+- 원격 녹화(`srf bag record --server`)는 WiFi가 끊긴 동안 아무것도 담지 못한다. 빠짐없이 필요하면 앱 안의 `Recorder`를 쓴다.
 
 ## 관련 문서
 

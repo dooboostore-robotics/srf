@@ -17,7 +17,7 @@ English · [한국어](README_KO.md)
 Start a simulated robot, record six seconds and look at what is inside. Shown: four of its twelve topics, with the columns moved closer:
 
 ```bash
-../srf-simulator/build/srf_simulator --headless --server 9000 --duration 30 &
+../srf-simulator/build/srf_simulator --headless --port 9000 --duration 30 &
 ./build/srf bag record -a --duration 6 -o run1.mcap
 ./build/srf bag info run1.mcap
 ```
@@ -175,7 +175,7 @@ You should see `100% tests passed, 0 tests failed out of 2` (`srf_bag_tests` and
 ./build/srf --help
 ```
 
-It lists the sub-commands — `bag record / play / info / export / report`, `topic list / hz / info / echo / relay`, `param list / get / set`, `service call`, `app list / info / graph / run / server`, `key new / show`. Point them at a running robot with `--robot HOST:PORT` (the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--server 9000` is one). To put `srf` on your `PATH`: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
+It lists the sub-commands — `bag record / play / info / export / report`, `topic list / hz / info / echo / relay`, `param list / get / set`, `service call`, `app list / info / graph / run / server`, `key new / show`. Point them at a running App with `--server HOST:PORT` (the [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator#getting-started) demo with `--port 9000` is one). To put `srf` on your `PATH`: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
 
 ### 7. Use it in your project
 
@@ -215,7 +215,7 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 - **`CMake 3.25 or higher is required`** — your CMake is too old (Ubuntu 22.04 ships 3.22). Install a newer one from [Kitware's APT repository](https://apt.kitware.com/) or with `pip install cmake`.
 - **The first configure hangs or fails at `srf_engine`** — it is cloning srf-engine from GitHub. Check the network/proxy, or clone it yourself next to this repo (`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) and configure again.
 - **`Could not find ZSTD_LIBRARY`** (or `ZSTD_INCLUDE_DIR`) — install `zstd` (macOS) / `libzstd-dev` (Ubuntu) and configure again.
-- **`srf topic …` / `srf app list` find nothing** — no robot is listening; start the robot app with a server port first. `topic`, `param`, `service` and `bag` attach to `--robot` (default `127.0.0.1:9000`); `app list / info / graph` without `--robot` look for Apps on the network for 2 seconds (`--seconds`).
+- **`srf topic …` / `srf app list` find nothing** — no App is listening; start the app with a server port first. `topic`, `param`, `service` and `bag` attach to `--server` (default `127.0.0.1:9000`); `app list / info / graph` without `--server` look for Apps on the network for 2 seconds (`--seconds`).
 - **Strange errors after switching compilers or CMake versions** — configure into a new build directory or delete `build/`.
 - **The machine slows to a crawl or the compiler gets killed during the build** — with the default Makefile generator, `-j` without a number starts every compile job at once, which is why the build commands here say `-j 4`. Raise the number if you have more cores and RAM (about 1 GB per job), or configure with `-G Ninja`, which picks a sensible number by itself.
 
@@ -228,10 +228,10 @@ When [srf-nav](https://github.com/dooboostore-robotics/srf-nav), [srf-manipulati
 One executable to watch, call and record a robot from outside, without changing robot code (modeled after `ros2 topic` / `ros2 bag`). It attaches to any SRF app that listens with PeerNetwork.
 
 ```bash
-srf topic list        --robot 192.168.0.10:9000      # topics and types
-srf topic hz scan     --robot 192.168.0.10:9000      # rate
-srf topic info -v scan --robot 192.168.0.10:9000     # publishers, subscribers, QoS, dropped
-srf topic echo rosout --robot 192.168.0.10:9000      # live log
+srf topic list        --server 192.168.0.10:9000      # topics and types
+srf topic hz scan     --server 192.168.0.10:9000      # rate
+srf topic info -v scan --server 192.168.0.10:9000     # publishers, subscribers, QoS, dropped
+srf topic echo rosout --server 192.168.0.10:9000      # live log
 srf topic echo imu --once                            # message contents as YAML (any type; --field a.b for one field)
 srf topic relay scan scan2                           # publish a running topic again under another name
 srf param set lds03 enable_scan false                # a node's parameter; enable_<topic> switches a topic off and on
@@ -245,20 +245,20 @@ srf app run router --relay-filter viz                # join robots and viewers, 
 Against the recycling-ws simulator:
 
 ```text
-$ srf topic hz scan --robot 127.0.0.1:9000
+$ srf topic hz scan --server 127.0.0.1:9000
 scan: 10.01 Hz  (min 98.4 ms, max 100.8 ms, n=10)
 scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--robot` defaults to `$SRF_ROBOT`, else `127.0.0.1:9000`; `--robot auto` attaches to the only robot found. `--key-file FILE --server-key KEY` for robots that accept only listed Apps (`srf key new FILE` makes a key). All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
+`--server` defaults to `$SRF_SERVER`, else `127.0.0.1:9000`; `--server auto` attaches to the only App found. `--key-file FILE --server-key KEY` for Apps that accept only listed Apps (`srf key new FILE` makes a key). All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## Recording (srf::bag)
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # record (MCAP; all but the robot terminal)
+srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # record (MCAP; all but the robot terminal)
 srf bag info run1.mcap                                   # analyze
-srf bag play run1.mcap --robot 127.0.0.1:9000            # replay
+srf bag play run1.mcap --server 127.0.0.1:9000            # replay
 srf bag play run1.mcap --remap scan:=scan_old            # replay under another name
 srf bag export run1.mcap --format csv -o out/            # export (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # summary report

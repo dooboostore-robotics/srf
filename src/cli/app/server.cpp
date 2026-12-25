@@ -8,7 +8,7 @@ int app_server(const srf_engine::Args& args) {
   const auto words = args.positional();
   const std::string what = words.empty() ? "" : words[0];
   if (!((what == "add" || what == "move") && words.size() == 4) && !(what == "remove" && words.size() == 3)) {
-    std::fprintf(stderr, "usage: srf app server add|move APP HOST:PORT PUBLIC_KEY | remove APP HOST:PORT   [--robot HOST:PORT] [--key-file FILE] [--server-key KEY] [--app-key APP=KEY] [--config APP_YAML]\n");
+    std::fprintf(stderr, "usage: srf app server add|move APP HOST:PORT PUBLIC_KEY | remove APP HOST:PORT   [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--app-key APP=KEY] [--config APP_YAML]\n");
     return 2;
   }
   const auto app = srf_engine::net::parse_app(words[1]);
@@ -22,7 +22,7 @@ int app_server(const srf_engine::Args& args) {
 
   srf_engine::App cli(nullptr, peer_options(args, "srf_app"));
   auto& context = cli.context();
-  if (!wait_connected(context, robot_address(args))) return 1;
+  if (!wait_connected(context, server_address(args))) return 1;
   const auto deadline = Clock::now() + std::chrono::seconds(3);  // 막 붙어 아직 서비스 목록이 안 왔을 수 있다
   while (true) {
     try {

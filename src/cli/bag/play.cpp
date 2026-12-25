@@ -5,10 +5,10 @@ namespace srf::cli {
 
 int bag_play(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf bag play FILE... [--robot HOST:PORT] [--rate R] [--loop] [--topics a,b] [--remap old:=new,...]\n");
+    std::fprintf(stderr, "usage: srf bag play FILE... [--server HOST:PORT] [--rate R] [--loop] [--topics a,b] [--remap old:=new,...]\n");
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   srf::bag::PlayerOptions options;
   options.paths = args.positional();  // 나눠 녹화한 파일들은 한 시간축으로 이어서
   options.rate = std::stod(args.get("--rate", "1"));

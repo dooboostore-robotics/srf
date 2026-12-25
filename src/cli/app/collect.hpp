@@ -10,7 +10,7 @@ namespace srf::cli {
 
 struct FoundApp {
   std::string name;
-  std::uint64_t id = 0;     // 0 = 붙지 못해 모른다 (--robot 으로 준 주소)
+  std::uint64_t id = 0;     // 0 = 붙지 못해 모른다 (--server 로 준 주소)
   std::string address;      // 붙을 수 있는 주소 "host:port", 모르면 ""
   int protocol = 0;         // 0 = 모른다
   bool listed_only = false;  // 목록 (network.clients) 의 App 만 받는다
@@ -26,7 +26,7 @@ struct AppCollection {
   std::vector<FoundApp> apps;            // 이름 · id 차례
 };
 
-// --robot 이 있으면 거기에만, 없으면 (auto 도) 같은 네트워크에서 찾은 App 모두에 붙어 그 너머까지 모은다. 한 App 은 id 로 한 번만.
+// --server 가 있으면 거기에만, 없으면 (auto 도) 같은 네트워크에서 찾은 App 모두에 붙어 그 너머까지 모은다. 한 App 은 id 로 한 번만.
 //   한 App 에 못 붙어도 (키 · 규격이 다름) 나머지는 모으고, 그 App 은 까닭과 함께 남긴다
 AppCollection collect_apps(const srf_engine::Args& args, const std::string& name);
 

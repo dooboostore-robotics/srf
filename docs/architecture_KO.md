@@ -2,7 +2,7 @@
 
 # 구조
 
-> **요약**: 명령 하나 `srf`와 라이브러리 하나 `srf::bag`이다. 명령은 또 하나의 App으로 로봇에 붙는다. 라이브러리는 MCAP 파일을 쓰고 읽으며, 로봇 앱 안에서도 돌 수 있다. 명령 하나하나가 하는 일은 [srf-cli](srf-cli_KO.md)와 [bag](bag_KO.md)에 있다.
+> **요약**: 명령 하나 `srf`와 라이브러리 하나 `srf::bag`이다. 명령은 또 하나의 App으로 다른 App에 붙는다. 라이브러리는 MCAP 파일을 쓰고 읽으며, 로봇 앱 안에서도 돌 수 있다. 명령 하나하나가 하는 일은 [srf-cli](srf-cli_KO.md)와 [bag](bag_KO.md)에 있다.
 
 ## 부품
 
@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|
 | 명령 | `src/main.cpp` | 사용법을 찍고, 명령마다 함수 하나를 부른다 |
 | 묶음 | `src/cli/topic`, `param`, `service`, `app`, `bag` | 명령마다 파일 하나. 명령은 작은 `srf_engine::App`을 만들어 일을 하고 끝난다 |
-| 공통 | `src/cli/common.*` | `--robot` 같은 공통 옵션을 읽고, 연결을 기다리고, 원격 토픽 목록을 읽는다 |
+| 공통 | `src/cli/common.*` | `--server` 같은 공통 옵션을 읽고, 연결을 기다리고, 원격 토픽 목록을 읽는다 |
 | App 찾기 | `src/cli/app/collect.*` | `app list`, `app info`, `app graph`가 쓸 App들을 찾는다 |
 | 녹화기 | `Recorder` (`srf/bag/recorder.hpp`) | App의 확장(Extension). 나오는 메시지를 모두 받아 파일에 쓴다 |
 | 재생기 | `Player` (`srf/bag/player.hpp`) | App의 확장. 파일의 메시지를 녹화된 시각에 맞춰 다시 낸다 |

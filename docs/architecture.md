@@ -2,7 +2,7 @@ English · [한국어](architecture_KO.md)
 
 # Architecture
 
-> **Summary**: One command, `srf`, and one library, `srf::bag`. The command attaches to a robot as one more App; the library writes and reads MCAP files and can also run inside a robot app. What each command does is in [srf-cli](srf-cli.md) and [bag](bag.md).
+> **Summary**: One command, `srf`, and one library, `srf::bag`. The command attaches to an App as one more App; the library writes and reads MCAP files and can also run inside a robot app. What each command does is in [srf-cli](srf-cli.md) and [bag](bag.md).
 
 ## Parts
 
@@ -22,7 +22,7 @@ flowchart LR
 |---|---|---|
 | command | `src/main.cpp` | Prints the usage and calls one function per command |
 | groups | `src/cli/topic`, `param`, `service`, `app`, `bag` | One file per command; a command makes a small `srf_engine::App`, does its work and ends |
-| common | `src/cli/common.*` | Reads `--robot` and the other shared options, waits for the connection, reads the list of remote topics |
+| common | `src/cli/common.*` | Reads `--server` and the other shared options, waits for the connection, reads the list of remote topics |
 | Apps | `src/cli/app/collect.*` | Finds the Apps for `app list`, `app info` and `app graph` |
 | recorder | `Recorder` (`srf/bag/recorder.hpp`) | Extension of an App: takes every published message and writes it to a file |
 | player | `Player` (`srf/bag/player.hpp`) | Extension of an App: publishes the messages of a file again, at the recorded times |

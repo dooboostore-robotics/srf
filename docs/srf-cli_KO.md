@@ -20,7 +20,7 @@ sequenceDiagram
   participant U as 터미널
   participant S as srf (peer "srf_topic")
   participant R as 로봇 SRF 앱
-  U->>S: srf topic hz scan --robot 192.168.0.10:9000
+  U->>S: srf topic hz scan --server 192.168.0.10:9000
   S->>R: TCP 연결 (+ 로봇이 붙을 쪽을 정해 두었으면 열쇠)
   S->>R: 원격 토픽 목록을 묻는다
   R-->>S: scan → sensor_msgs/LaserScan …
@@ -84,15 +84,15 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 
 | 옵션 | 기본값 | 뜻 |
 |---|---|---|
-| `--robot HOST:PORT` | 환경 변수 `SRF_ROBOT`, 없으면 `127.0.0.1:9000` | 붙을 로봇. **`auto`** 면 같은 네트워크에서 자기를 알리는(UDP) SRF 앱을 2초 동안 찾아, **딱 하나**일 때 붙는다 (여럿이면 목록을 보여 주고 끝난다) |
+| `--server HOST:PORT` | 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000` | 붙을 App. **`auto`** 면 같은 네트워크에서 자기를 알리는(UDP) SRF 앱을 2초 동안 찾아, **딱 하나**일 때 붙는다 (여럿이면 목록을 보여 주고 끝난다) |
 | `--key-file FILE` | — | 이 컴퓨터의 비밀 열쇠 ([열쇠](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇용이다. **열쇠를 하나도 받지 못한 명령은 보안을 끈 채로 붙는다** (`network.security: false`인 로봇). 켜진 것에서 꺼진 것으로 저절로 내려가는 일은 없다 |
-| `--server-key KEY` | — | 그 로봇의 공개 열쇠 (`srf-key:…`) |
-| `--app-key APP=KEY` | — | 다른 App을 거쳐 닿는 App의 공개 열쇠 (`--robot`이 중앙 서버일 때): `--app-key pak=srf-key:…`. App이 여럿이면 되풀이한다 |
+| `--server-key KEY` | — | 그 App의 공개 열쇠 (`srf-key:…`) |
+| `--app-key APP=KEY` | — | 다른 App을 거쳐 닿는 App의 공개 열쇠 (`--server`가 중앙 서버일 때): `--app-key pak=srf-key:…`. App이 여럿이면 되풀이한다 |
 | `--config APP_YAML` | — | 위의 셋을 이 파일의 `network` 칸에서 가져온다 (`key_file`, 주소로 찾는 `servers`, `apps`). `encrypt`도 |
 | `--timeout SEC` | 5 | 서비스 (RPC) 응답을 기다리는 시간. LLM처럼 느린 서비스면 늘린다 |
 
 ```bash
-export SRF_ROBOT=192.168.0.10:9000      # no need to pass --robot every time
+export SRF_SERVER=192.168.0.10:9000      # no need to pass --server every time
 srf topic list
 ```
 
@@ -103,7 +103,7 @@ srf topic list
 로봇이 아는 토픽과 타입을 이름순으로 보여 준다. 원격으로 보낼 수 없는 타입(codec 없음)에는 `(원격 전송 미지원)`이 붙는다.
 
 ```text
-$ srf topic list --robot 127.0.0.1:9310
+$ srf topic list --server 127.0.0.1:9310
 cmd_vel                          geometry_msgs/Twist
 diagnostics                      diagnostic_msgs/DiagnosticArray
 imu                              sensor_msgs/Imu
@@ -120,7 +120,7 @@ tf_static                        tf2_msgs/TFMessage
 ...
 ```
 
-(시뮬레이터 데모 `srf_simulator --server 9310`에서 실제로 받은 출력을 줄인 것)
+(시뮬레이터 데모 `srf_simulator --port 9310`에서 실제로 받은 출력을 줄인 것)
 
 ### `srf param list [NODE]` · `get NODE NAME` · `set NODE NAME VALUE`
 
@@ -231,7 +231,7 @@ Ctrl+C로 멈춘다.
 돌고 있는 토픽을 받아 다른 이름으로 다시 낸다. `topic_tools relay`와 같다. 타입과 QoS(depth, latched)는 받은 메시지 하나하나의 것을 따른다. Ctrl+C로 멈추면 메시지를 몇 개 옮겼는지 찍는다.
 
 ```bash
-srf topic relay scan scan_front --robot 127.0.0.1:9000
+srf topic relay scan scan_front --server 127.0.0.1:9000
 ```
 
 - 큰 토픽에는 비용이 없는 이름 바꾸기(remapping)를 쓴다(`Context::Options::remappings`, [엔진 문서](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README_KO.md#이름-바꾸기-remapping)). relay는 모든 메시지를 이 프로세스까지 가져왔다가 되돌려 보내므로, 이미 돌고 있는 토픽을 잠깐 이을 때 쓴다.
@@ -257,7 +257,7 @@ App은 [어디서나 같은 방식](#app-고르기)으로 고른다. id는 App�
 
 ### `app` 명령이 보는 App
 
-`--robot HOST:PORT`(또는 `SRF_ROBOT`)를 주면 `app list`, `app info`, `app graph`는 그 App에 붙어서 그 뒤에 있는 것을 모두 본다. 주지 않으면 `--seconds N`(기본 2) 동안 알림(UDP beacon)을 듣고, 붙을 수 있는 모든 App에 붙어서 그것들과 그 뒤의 모든 것을 본다. 붙어 있는 동안 App 사이에서 아무것도 전달하지 않는다.
+`--server HOST:PORT`(또는 `SRF_SERVER`)를 주면 `app list`, `app info`, `app graph`는 그 App에 붙어서 그 뒤에 있는 것을 모두 본다. 주지 않으면 `--seconds N`(기본 2) 동안 알림(UDP beacon)을 듣고, 붙을 수 있는 모든 App에 붙어서 그것들과 그 뒤의 모든 것을 본다. 붙어 있는 동안 App 사이에서 아무것도 전달하지 않는다.
 
 ### `srf app list [--seconds N]`
 
@@ -293,7 +293,7 @@ router#99138b                127.0.0.1:7003         v17      -      직접
 돌고 있는 App에게, 다시 시작하지 않고 server 하나에 더 붙거나, 다른 server로 옮기거나, 하나에서 떨어지라고 시킨다([App이 하는 일](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app_KO.md)).
 
 ```bash
-srf app server move pak 192.168.0.20:9000 srf-key:… --robot 192.168.0.10:9000 --config pc.yaml
+srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
 ```
 
 - `network.security`가 켜져 있고, `network.clients`에 이 명령(`srf_app`)이 들어 있는 App에만 된다. 이쪽에는 자기 열쇠와 그 App의 공개 열쇠가 있어야 한다: 바로 붙을 때는 `--server-key`, 다른 App 뒤에 있을 때는 `--app-key`나 `--config`의 `apps`.
@@ -304,7 +304,7 @@ srf app server move pak 192.168.0.20:9000 srf-key:… --robot 192.168.0.10:9000 
 
 ### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
 
-노드도 화면도 없이, 자기에게 붙은 App들을 이어 주는 App(중앙 서버)을 돌린다. 로봇과 뷰어는 서로에게 붙는 대신 여기에 붙는다(`servers`, `SRF_VIZ_SERVER`, `--robot`). `srf app run`만 치면 돌릴 수 있는 것을 보여 준다.
+노드도 화면도 없이, 자기에게 붙은 App들을 이어 주는 App(중앙 서버)을 돌린다. 로봇과 뷰어는 서로에게 붙는 대신 여기에 붙는다(`servers`, `SRF_VIZ_SERVER`, `--server`). `srf app run`만 치면 돌릴 수 있는 것을 보여 준다.
 
 ```bash
 srf app run router --port 9000 --config router.yaml --relay-filter viz    # viewers reach every robot, robots do not reach each other
@@ -341,7 +341,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 
 ## 짜임 · 동작
 
-- 안에서는 `srf_engine::App` 하나를 만들어 **PeerNetwork client**로 로봇에 붙는다(`--robot`이 `servers`가 된다). 로봇이 보기에는 peer가 하나 더 생긴 것뿐이다(`srf_topic`, `srf_service`, …).
+- 안에서는 `srf_engine::App` 하나를 만들어 **PeerNetwork client**로 그 App에 붙는다(`--server`가 `servers`가 된다). 그 App이 보기에는 peer가 하나 더 생긴 것뿐이다(`srf_topic`, `srf_service`, …).
 - 연결을 5초 기다린다. 붙지 못하면 `로봇 HOST:PORT에 연결하지 못했다`를 찍고 종료 코드 1로 끝난다.
 - `hz` / `echo`는 원격 토픽 목록에서 타입을 찾고(많아야 10번 다시 시도) 그 타입의 토픽 codec으로 구독한다. codec이 없는 타입은 받을 수 없다. 내 타입을 등록하려면 [bag.md › 내가 만든 메시지 타입 녹화하기](bag_KO.md#내가-만든-메시지-타입-녹화하기)를 본다.
 - 인자 읽기: 값이 없는 옵션은 `-a`, `--loop`, `--compress`, `--services`, `--once`, `--full-length`, `-i`, `--include-message-info`, `-v`, `--verbose`, `-h`, `--help`다. 나머지 `--option`은 모두 뒤에 값을 받는다.
@@ -356,7 +356,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 
 하위 명령 하나 = 파일 하나. 새 명령을 더하려면:
 
-1. `src/cli/<group>/<command>.cpp`에 `int my_command(const Args& args)`를 만든다 (함께 쓰는 도우미는 `common.hpp`에 있다: `robot_address`, `peer_options`, `wait_connected`, `remote_topics`, `resolve` …)
+1. `src/cli/<group>/<command>.cpp`에 `int my_command(const Args& args)`를 만든다 (함께 쓰는 도우미는 `common.hpp`에 있다: `server_address`, `peer_options`, `wait_connected`, `remote_topics`, `resolve` …)
 2. `common.hpp`에 선언하고, `main.cpp`의 나눠 부르기와 `kUsage`에 한 줄씩 더한다
 3. [`CMakeLists.txt`](../CMakeLists.txt)의 `srf_cli` 소스 목록에 더한다
 
@@ -376,7 +376,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 ## 소스 위치
 
 - [`src/main.cpp`](../src/main.cpp) — 사용법(`kUsage`)과 나눠 부르기
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--key-file`/`--timeout`, 연결, 원격 토픽
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--key-file`/`--timeout`, 연결, 원격 토픽
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`. `collect.cpp`가 App들을 찾는다
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)

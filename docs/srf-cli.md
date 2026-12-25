@@ -20,7 +20,7 @@ sequenceDiagram
   participant U as Terminal
   participant S as srf (peer "srf_topic")
   participant R as Robot SRF app
-  U->>S: srf topic hz scan --robot 192.168.0.10:9000
+  U->>S: srf topic hz scan --server 192.168.0.10:9000
   S->>R: TCP connect (+ keys if the robot lists its clients)
   S->>R: Request remote topic list
   R-->>S: scan → sensor_msgs/LaserScan …
@@ -84,15 +84,15 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 
 | Option | Default | Meaning |
 |---|---|---|
-| `--robot HOST:PORT` | Env var `SRF_ROBOT`, else `127.0.0.1:9000` | Robot to attach to. With **`auto`**, it spends 2 seconds looking for SRF apps sending announcements (UDP) on the same network and attaches if there is **exactly one** (if there are several, it lists them and exits) |
+| `--server HOST:PORT` | Env var `SRF_SERVER`, else `127.0.0.1:9000` | App to attach to. With **`auto`**, it spends 2 seconds looking for SRF apps sending announcements (UDP) on the same network and attaches if there is **exactly one** (if there are several, it lists them and exits) |
 | `--key-file FILE` | — | This machine's secret key ([keys](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), for robots with security on. **A command that gets no key at all attaches with security off** (robots with `network.security: false`); it never falls back from on to off |
-| `--server-key KEY` | — | The public key of that robot (`srf-key:…`) |
-| `--app-key APP=KEY` | — | Public key of an App reached through another App (`--robot` is the relay App): `--app-key pak=srf-key:…`. Repeat it for more Apps |
+| `--server-key KEY` | — | The public key of that App (`srf-key:…`) |
+| `--app-key APP=KEY` | — | Public key of an App reached through another App (`--server` is the relay App): `--app-key pak=srf-key:…`. Repeat it for more Apps |
 | `--config APP_YAML` | — | Take the three above from the `network` section of this file (`key_file`, `servers` by address, `apps`), and `encrypt` |
 | `--timeout SEC` | 5 | How long to wait for a service (RPC) response. Raise it for slow services such as an LLM |
 
 ```bash
-export SRF_ROBOT=192.168.0.10:9000      # no need to pass --robot every time
+export SRF_SERVER=192.168.0.10:9000      # no need to pass --server every time
 srf topic list
 ```
 
@@ -103,7 +103,7 @@ srf topic list
 Lists the topics the robot knows and their types, sorted by name. Types that cannot be sent remotely (no codec) are marked `(원격 전송 미지원)` ("remote transport not supported").
 
 ```text
-$ srf topic list --robot 127.0.0.1:9310
+$ srf topic list --server 127.0.0.1:9310
 cmd_vel                          geometry_msgs/Twist
 diagnostics                      diagnostic_msgs/DiagnosticArray
 imu                              sensor_msgs/Imu
@@ -120,7 +120,7 @@ tf_static                        tf2_msgs/TFMessage
 ...
 ```
 
-(Actual output captured against the simulator demo `srf_simulator --server 9310`, truncated)
+(Actual output captured against the simulator demo `srf_simulator --port 9310`, truncated)
 
 ### `srf param list [NODE]` · `get NODE NAME` · `set NODE NAME VALUE`
 
@@ -231,7 +231,7 @@ Stop with Ctrl+C.
 Receives a running topic and publishes it again under another name, like `topic_tools relay`. The type and the QoS (depth, latched) are those of each received message. Stop with Ctrl+C; it then prints how many messages it relayed.
 
 ```bash
-srf topic relay scan scan_front --robot 127.0.0.1:9000
+srf topic relay scan scan_front --server 127.0.0.1:9000
 ```
 
 - For large topics use remapping (`Context::Options::remappings`, [engine docs](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/README.md#remapping-names)), which costs nothing. A relay sends every message to this process and back; use it to bridge a topic that is already running for a while.
@@ -257,7 +257,7 @@ Apps are chosen [as everywhere](#choosing-apps). An id changes every time the Ap
 
 ### Which Apps the `app` commands see
 
-With `--robot HOST:PORT` (or `SRF_ROBOT`), `app list`, `app info` and `app graph` attach to that App and see everything behind it. Without it they listen `--seconds N` (default 2) for announcements (UDP beacons), attach to every App they can, and see those and everything behind them. While attached they pass nothing on between the Apps.
+With `--server HOST:PORT` (or `SRF_SERVER`), `app list`, `app info` and `app graph` attach to that App and see everything behind it. Without it they listen `--seconds N` (default 2) for announcements (UDP beacons), attach to every App they can, and see those and everything behind them. While attached they pass nothing on between the Apps.
 
 ### `srf app list [--seconds N]`
 
@@ -293,7 +293,7 @@ An App that is connected but does not answer is shown as `(응답 없음)` ("no 
 Tells a running App to connect to one more server, to move to another one, or to leave one, without a restart ([what the App does](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app.md)).
 
 ```bash
-srf app server move pak 192.168.0.20:9000 srf-key:… --robot 192.168.0.10:9000 --config pc.yaml
+srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
 ```
 
 - Works only for Apps with `network.security` on that have this command (`srf_app`) in their `network.clients`. This side needs its own key, and the App's public key: `--server-key` when attached directly, `--app-key` or `apps` in `--config` when it is behind another App.
@@ -304,7 +304,7 @@ srf app server move pak 192.168.0.20:9000 srf-key:… --robot 192.168.0.10:9000 
 
 ### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
 
-Runs an App with no nodes and no screen that joins the Apps connecting to it. Robots and viewers connect to it (`servers`, `SRF_VIZ_SERVER`, `--robot`) instead of to each other. `srf app run` alone lists what can be run.
+Runs an App with no nodes and no screen that joins the Apps connecting to it. Robots and viewers connect to it (`servers`, `SRF_VIZ_SERVER`, `--server`) instead of to each other. `srf app run` alone lists what can be run.
 
 ```bash
 srf app run router --port 9000 --config router.yaml --relay-filter viz    # viewers reach every robot, robots do not reach each other
@@ -341,7 +341,7 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 
 ## Structure · How it works
 
-- Internally, `srf` creates one `srf_engine::App` and attaches to the robot as a **PeerNetwork client** (`--robot` becomes `servers`). From the robot's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
+- Internally, `srf` creates one `srf_engine::App` and attaches to that App as a **PeerNetwork client** (`--server` becomes `servers`). From that App's point of view, it is just one more peer (`srf_topic`, `srf_service`, …).
 - It waits 5 seconds for the connection. If it cannot attach, it prints `로봇 HOST:PORT에 연결하지 못했다` ("could not connect to robot HOST:PORT") and exits with code 1.
 - `hz` / `echo` look up the type in the remote topic list (retrying up to 10 times) and subscribe with that type's topic codec. Types without a codec cannot be received — to register your own type, see [bag.md › Recording your own message types](bag.md#recording-your-own-message-types).
 - Argument parsing: the flags without a value are `-a`, `--loop`, `--compress`, `--services`, `--once`, `--full-length`, `-i`, `--include-message-info`, `-v`, `--verbose`, `-h`, `--help`; every other `--option` takes a value after it.
@@ -356,7 +356,7 @@ Durations are written as `30` (seconds) · `90s` · `10m` · `1h`; sizes as `100
 
 One subcommand = one file. To add a new command:
 
-1. Create `int my_command(const Args& args)` in `src/cli/<group>/<command>.cpp` (shared helpers are in `common.hpp`: `robot_address`, `peer_options`, `wait_connected`, `remote_topics`, `resolve` …)
+1. Create `int my_command(const Args& args)` in `src/cli/<group>/<command>.cpp` (shared helpers are in `common.hpp`: `server_address`, `peer_options`, `wait_connected`, `remote_topics`, `resolve` …)
 2. Declare it in `common.hpp`, and add one line each to the dispatch in `main.cpp` and to `kUsage`
 3. Add it to the `srf_cli` source list in [`CMakeLists.txt`](../CMakeLists.txt)
 
@@ -376,7 +376,7 @@ One subcommand = one file. To add a new command:
 ## Source location
 
 - [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--robot`/`--key-file`/`--timeout`, connection, remote topics
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--key-file`/`--timeout`, connection, remote topics
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`; `collect.cpp` finds the Apps
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)

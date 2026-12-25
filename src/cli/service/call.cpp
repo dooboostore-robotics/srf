@@ -8,11 +8,11 @@ namespace srf::cli {
 int service_call(const srf_engine::Args& args) {
   const auto positional = args.positional();
   if (positional.empty()) {
-    std::fprintf(stderr, "usage: srf service call NAME [TEXT] [--timeout SEC] [--robot HOST:PORT]\n"
+    std::fprintf(stderr, "usage: srf service call NAME [TEXT] [--timeout SEC] [--server HOST:PORT]\n"
                          "  요청·응답이 String 인 서비스 (예: srf service call prompt/submit \"캔 넣어\")\n");
     return 2;
   }
-  const std::string robot = robot_address(args);
+  const std::string robot = server_address(args);
   const std::string name = positional[0];
   std::string text;
   for (std::size_t i = 1; i < positional.size(); ++i) text += (i > 1 ? " " : "") + positional[i];

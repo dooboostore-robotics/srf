@@ -20,7 +20,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   const auto known = add_keys(args, options.network);
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
 
-  const std::string robot = args.get("--robot", srf_engine::env::get("SRF_ROBOT", "auto"));
+  const std::string robot = args.get("--server", srf_engine::env::get("SRF_SERVER", "auto"));
   const double seconds = args.get("--seconds", 2.0);
   std::map<std::uint64_t, FoundApp> found;  // id → App
   if (robot != "auto") {

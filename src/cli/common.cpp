@@ -10,12 +10,12 @@ namespace srf::cli {
 
 std::atomic<bool> g_stop{false};
 
-std::string robot_address(const srf_engine::Args& args) {
-  const std::string robot = args.get("--robot", srf_engine::env::get("SRF_ROBOT", "127.0.0.1:9000"));
+std::string server_address(const srf_engine::Args& args) {
+  const std::string robot = args.get("--server", srf_engine::env::get("SRF_SERVER", "127.0.0.1:9000"));
   if (robot != "auto") {
     return robot;
   }
-  // --robot auto: 같은 네트워크에서 알림을 보내는 SRF 앱이 하나면 거기에 붙는다. 한 번만 찾는다.
+  // --server auto: 같은 네트워크에서 알림을 보내는 SRF 앱이 하나면 거기에 붙는다. 한 번만 찾는다.
   static std::string discovered;
   if (!discovered.empty()) {
     return discovered;
@@ -28,7 +28,7 @@ std::string robot_address(const srf_engine::Args& args) {
     return discovered;
   }
   std::string message = found.empty() ? "알림을 보내는 SRF 앱을 찾지 못했다 (같은 네트워크인지, 로봇 앱이 --port로 대기 중인지 확인)"
-                                      : "여러 대를 찾았다 — --robot HOST:PORT로 고르라:";
+                                      : "여러 대를 찾았다 — --server HOST:PORT로 고르라:";
   for (const auto& peer : found) {
     message += "\n  " + peer.name + "  " + peer.host + ":" + std::to_string(peer.port);
   }
@@ -52,7 +52,7 @@ srf_engine::Context::Options peer_options(const srf_engine::Args& args, const st
   options.name = name;
   options.network.name = name;
   const auto known = add_keys(args, options.network);
-  const auto robot = robot_address(args);
+  const auto robot = server_address(args);
   options.network.servers.emplace_back(robot, server_key(args, known, robot));
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
   return options;

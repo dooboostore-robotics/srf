@@ -5,9 +5,9 @@ English · [한국어](bag_KO.md)
 Capture the topics flowing on a robot to a file, play them back, and inspect them. Files use the open **MCAP** standard, so tools like the `mcap` CLI or Foxglove can open them too.
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000   # record (stop with Ctrl+C)
+srf bag record -a -o run1.mcap --server 192.168.0.10:9000   # record (stop with Ctrl+C)
 srf bag info run1.mcap                                      # what's inside
-srf bag play run1.mcap --robot 127.0.0.1:9000 --rate 2      # replay
+srf bag play run1.mcap --server 127.0.0.1:9000 --rate 2      # replay
 ```
 
 No changes to robot code are needed. The robot app only has to listen with PeerNetwork (`--port 9000`).
@@ -66,7 +66,7 @@ tests/test_bag.cpp
 | `srf bag export FILE... --format foxglove -o fg.mcap` | MCAP with JSON messages — for plotting in Foxglove |
 | `srf bag report FILE... -o report.html` | One-page summary report: topic table, messages-per-second chart, gaps, warning/error logs, odom trajectory |
 
-Common options: `--robot HOST:PORT` (default: env var `SRF_ROBOT`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for a robot that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
+Common options: `--server HOST:PORT` (default: env var `SRF_SERVER`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for an App that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
 ## Using it with ROS 2 — `srf_bag_to_ros2`
 
@@ -98,7 +98,7 @@ srf topic echo rosout     # live log (including file:line)
 
 ## Two ways to record
 
-| | Remote (`srf bag record --robot`) | Inside the robot process (`Recorder`) |
+| | Remote (`srf bag record --server`) | Inside the robot process (`Recorder`) |
 |---|---|---|
 | Code changes | None | One line (or `srf_default_ws_real --record PATH` in default-ws) |
 | Data path | Robot → PeerNetwork (TCP) → file on the PC | Publish → tap → writer thread → robot disk |
@@ -191,7 +191,7 @@ measured with `intra.publish_deliver_recording` in srf-engine's `srf_perf` (that
 
 - Recording action events (each action has its own codec, so they are currently counted as `unsupported`)
 - Indexes (Chunk Index/Message Index) — seeking directly to a point in time in large files during replay
-- Remote recording (`srf bag record --robot`) captures nothing while WiFi is down — if you need everything, use the in-app `Recorder`.
+- Remote recording (`srf bag record --server`) captures nothing while WiFi is down — if you need everything, use the in-app `Recorder`.
 
 ## Related docs
 

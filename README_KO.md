@@ -17,7 +17,7 @@
 시뮬레이션 로봇을 켜고 6초 동안 녹화한 다음, 안에 무엇이 있는지 본다. 토픽 열둘 가운데 넷만, 칸 사이를 좁혀 옮겼다:
 
 ```bash
-../srf-simulator/build/srf_simulator --headless --server 9000 --duration 30 &
+../srf-simulator/build/srf_simulator --headless --port 9000 --duration 30 &
 ./build/srf bag record -a --duration 6 -o run1.mcap
 ./build/srf bag info run1.mcap
 ```
@@ -175,7 +175,7 @@ ctest --test-dir build --output-on-failure
 ./build/srf --help
 ```
 
-하위 명령 목록이 나온다 — `bag record / play / info / export / report`, `topic list / hz / info / echo / relay`, `param list / get / set`, `service call`, `app list / info / graph / run / server`, `key new / show`. `--robot HOST:PORT`로 실행 중인 로봇을 가리킨다(`--server 9000`으로 띄운 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md#시작하기) 데모가 한 예다). `srf`를 `PATH`에 넣으려면: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
+하위 명령 목록이 나온다 — `bag record / play / info / export / report`, `topic list / hz / info / echo / relay`, `param list / get / set`, `service call`, `app list / info / graph / run / server`, `key new / show`. `--server HOST:PORT`로 실행 중인 App을 가리킨다(`--port 9000`으로 띄운 [srf-simulator](https://github.com/dooboostore-robotics/srf-simulator/blob/main/README_KO.md#시작하기) 데모가 한 예다). `srf`를 `PATH`에 넣으려면: `cmake --install build --prefix ~/.local` (→ `~/.local/bin/srf`).
 
 ### 7. 내 프로젝트에서 쓰기
 
@@ -215,7 +215,7 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 - **`CMake 3.25 or higher is required`** — CMake가 너무 오래되었다(Ubuntu 22.04에는 3.22가 들어 있다). [Kitware의 APT 저장소](https://apt.kitware.com/)나 `pip install cmake`로 새 버전을 설치한다.
 - **첫 configure가 `srf_engine`에서 멈추거나 실패함** — GitHub에서 srf-engine을 clone하는 중이다. 네트워크/프록시를 확인하거나, 이 저장소 옆에 직접 clone한 뒤(`git clone https://github.com/dooboostore-robotics/srf-engine.git ../srf-engine`) 다시 configure한다.
 - **`Could not find ZSTD_LIBRARY`** (또는 `ZSTD_INCLUDE_DIR`) — `zstd`(macOS) / `libzstd-dev`(Ubuntu)를 설치하고 다시 configure한다.
-- **`srf topic …` / `srf app list`가 아무것도 찾지 못함** — 듣고 있는 로봇이 없다. 먼저 서버 포트를 지정해 로봇 앱을 실행한다. `topic`, `param`, `service`, `bag`은 `--robot`(기본값 `127.0.0.1:9000`)에 붙고, `app list / info / graph`는 `--robot`이 없으면 2초(`--seconds`) 동안 네트워크에서 App을 찾는다.
+- **`srf topic …` / `srf app list`가 아무것도 찾지 못함** — 듣고 있는 App이 없다. 먼저 서버 포트를 지정해 앱을 실행한다. `topic`, `param`, `service`, `bag`은 `--server`(기본값 `127.0.0.1:9000`)에 붙고, `app list / info / graph`는 `--server`가 없으면 2초(`--seconds`) 동안 네트워크에서 App을 찾는다.
 - **컴파일러나 CMake 버전을 바꾼 뒤 이상한 오류가 남** — 새 빌드 디렉터리로 configure하거나 `build/`를 지운다.
 - **빌드 중 머신이 극도로 느려지거나 컴파일러가 강제 종료됨** — 기본 Makefile generator에서 숫자 없는 `-j`는 모든 컴파일 작업을 한꺼번에 시작한다. 그래서 여기 빌드 명령은 `-j 4`를 쓴다. 코어와 RAM이 더 많다면(작업당 약 1 GB) 숫자를 올리거나, 알아서 적당한 숫자를 고르는 `-G Ninja`로 configure한다.
 
@@ -228,10 +228,10 @@ target_link_libraries(my_robot PRIVATE srf::bag)
 로봇 코드를 고치지 않고 밖에서 로봇을 관찰하고, 호출하고, 녹화하는 실행 파일 하나다(`ros2 topic` / `ros2 bag`을 본떴다). PeerNetwork로 듣고 있는 SRF 앱이라면 어디에나 붙는다.
 
 ```bash
-srf topic list        --robot 192.168.0.10:9000      # 토픽과 타입
-srf topic hz scan     --robot 192.168.0.10:9000      # 주기
-srf topic info -v scan --robot 192.168.0.10:9000     # 발행자, 구독자, QoS, 버린 수
-srf topic echo rosout --robot 192.168.0.10:9000      # 실시간 로그
+srf topic list        --server 192.168.0.10:9000      # 토픽과 타입
+srf topic hz scan     --server 192.168.0.10:9000      # 주기
+srf topic info -v scan --server 192.168.0.10:9000     # 발행자, 구독자, QoS, 버린 수
+srf topic echo rosout --server 192.168.0.10:9000      # 실시간 로그
 srf topic echo imu --once                            # 메시지 내용을 YAML로 (모든 타입, --field a.b면 그 필드만)
 srf topic relay scan scan2                           # 돌고 있는 토픽을 다른 이름으로 다시 발행
 srf param set lds03 enable_scan false                # 노드의 파라미터, enable_<topic>은 토픽을 끄고 켠다
@@ -245,20 +245,20 @@ srf app run router --relay-filter viz                # 로봇과 viz를 잇되 �
 recycling-ws 시뮬레이터에 대고 돌린 결과:
 
 ```text
-$ srf topic hz scan --robot 127.0.0.1:9000
+$ srf topic hz scan --server 127.0.0.1:9000
 scan: 10.01 Hz  (min 98.4 ms, max 100.8 ms, n=10)
 scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--robot`의 기본값은 `$SRF_ROBOT`, 없으면 `127.0.0.1:9000`이다. `--robot auto`는 찾은 로봇이 하나뿐일 때 거기에 붙는다. 목록에 있는 App만 받는 로봇에는 `--key-file FILE --server-key KEY`를 쓴다(열쇠는 `srf key new FILE`로 만든다). 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli_KO.md).
+`--server`의 기본값은 `$SRF_SERVER`, 없으면 `127.0.0.1:9000`이다. `--server auto`는 찾은 App이 하나뿐일 때 거기에 붙는다. 목록에 있는 App만 받는 App에는 `--key-file FILE --server-key KEY`를 쓴다(열쇠는 `srf key new FILE`로 만든다). 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli_KO.md).
 
 ## 녹화 (srf::bag)
 
 ```bash
-srf bag record -a -o run1.mcap --robot 192.168.0.10:9000 # 녹화 (MCAP, 로봇 터미널은 빼고)
+srf bag record -a -o run1.mcap --server 192.168.0.10:9000 # 녹화 (MCAP, 로봇 터미널은 빼고)
 srf bag info run1.mcap                                   # 분석
-srf bag play run1.mcap --robot 127.0.0.1:9000            # 재생
+srf bag play run1.mcap --server 127.0.0.1:9000            # 재생
 srf bag play run1.mcap --remap scan:=scan_old            # 다른 이름으로 재생
 srf bag export run1.mcap --format csv -o out/            # 내보내기 (jsonl / csv / foxglove)
 srf bag report run1.mcap -o report.html                  # 요약 리포트

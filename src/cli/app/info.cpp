@@ -77,7 +77,7 @@ void print_app(const FoundApp& app, std::uint64_t self) {
 // srf app info APP — App 하나 (같은 이름이 여럿이면 모두). APP = "이름" · "이름#id" · "#id"
 int app_info(const srf_engine::Args& args) {
   if (args.positional().empty()) {
-    std::fprintf(stderr, "usage: srf app info APP... [--robot HOST:PORT]   APP = 이름 · 이름#id · '#id' · '/regex/' (셸이 읽는 글자가 있으니 따옴표로 감싼다)\n");
+    std::fprintf(stderr, "usage: srf app info APP... [--server HOST:PORT]   APP = 이름 · 이름#id · '#id' · '/regex/' (셸이 읽는 글자가 있으니 따옴표로 감싼다)\n");
     return 2;
   }
   const auto wanted = srf_engine::net::AppFilter(args.positional());
