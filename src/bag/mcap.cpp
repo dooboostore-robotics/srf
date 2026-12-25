@@ -313,8 +313,9 @@ void Writer::close() {
   put_u32(footer, 0);  // summary_crc: 계산 안 함
   record(kFooter, footer);
   raw(kMagic, sizeof(kMagic));
-  std::fclose(file_);
+  const bool written = std::fclose(file_) == 0;  // 버퍼에 남은 것은 여기서 나간다: 디스크가 찬 것을 여기서야 알 수 있다
   file_ = nullptr;
+  if (!written) throw srf_engine::i18n::Error("bag: cannot write to the file");
 }
 
 // ---------------------------------------------------------------------------

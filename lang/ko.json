@@ -164,5 +164,6 @@
   "a file, or - for standard output: one line per message, and after the line of an image its bytes": "파일, 또는 표준 출력은 -: 줄마다 메시지 하나, 영상은 줄 바로 뒤에 바이트",
   "--start, --end and --every are seconds, not below 0": "--start, --end, --every 는 0 이상의 초다",
   "%s is the recording itself: choose another name": "%s: 읽는 녹화 파일이다. 다른 이름을 주세요",
-  "%s is there already, and a recording is never written over: choose another name": "%s: 이미 있다. 녹화 위에는 쓰지 않는다. 다른 이름을 주세요"
+  "%s is there already, and a recording is never written over: choose another name": "%s: 이미 있다. 녹화 위에는 쓰지 않는다. 다른 이름을 주세요",
+  "cannot write %s: is the disk full?": "%s에 쓰지 못했다. 디스크가 찼나요?"
 }

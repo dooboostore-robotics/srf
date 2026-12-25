@@ -228,7 +228,7 @@ int bag_export(const srf_engine::Args& args) {
         if (bytes != nullptr) lines << ",\"bytes\":" << bytes->size();
         lines << "}\n";
         if (bytes != nullptr) lines.write(reinterpret_cast<const char*>(bytes->data()), static_cast<std::streamsize>(bytes->size()));
-        if (!lines) return 1;  // 읽던 쪽이 닫았거나 디스크가 찼다
+        if (!lines) break;  // 읽던 쪽이 닫았거나 디스크가 찼다: 아래에서 끝낸다
       } else if (format == "csv") {
         auto [file, created] = csv.try_emplace(channel.topic);
         const auto fields = Flattener(json).run();
@@ -271,7 +271,10 @@ int bag_export(const srf_engine::Args& args) {
   if (foxglove) {
     foxglove->close();
   }
-  if (output == "-") std::cout.flush();
+  bool saved = static_cast<bool>(lines.flush());
+  for (auto& [topic, file] : csv) saved = file.out.flush() && saved;
+  if (output == "-" && !saved) return 1;  // 읽던 쪽이 닫았다
+  if (!saved) throw srf_engine::i18n::Error("cannot write %s: is the disk full?", output.c_str());
   std::FILE* report = output == "-" ? stderr : stdout;
   std::fprintf(report, "exported %llu messages → %s (%s)\n", static_cast<unsigned long long>(written), output.c_str(),
               format.c_str());

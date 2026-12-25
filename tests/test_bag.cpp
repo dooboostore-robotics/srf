@@ -790,5 +790,19 @@ SRF_TEST(bag_export_frames_keeps_image_bytes_inside_the_asked_range) {
   }
   CHECK(!others.empty() && bytes_of(cut) == others);
   CHECK(!before.empty() && bytes_of(path) == before);
+  // 디스크가 차면 (리눅스의 /dev/full) 다 쓴 척 끝나지 않는다
+  if (std::filesystem::exists("/dev/full")) {
+    const std::string folder = temp_path("frames_csv");
+    std::filesystem::remove_all(folder);
+    std::filesystem::create_directories(folder);
+    std::filesystem::create_symlink("/dev/full", folder + "/note.csv");
+    const auto fails = [](auto run, std::vector<std::string> args) {
+      try { return run(srf_engine::Args(args)) != 0; } catch (const std::exception&) { return true; }
+    };
+    for (const std::string format : {"jsonl", "frames", "foxglove"}) CHECK(fails(srf::cli::bag_export, {path, "--format", format, "-o", "/dev/full"}));
+    CHECK(fails(srf::cli::bag_export, {path, "--format", "csv", "-o", folder}));
+    CHECK(fails(srf::cli::bag_report, {path, "-o", "/dev/full"}));
+    std::filesystem::remove_all(folder);
+  }
   for (const auto& file : {path, cut, out, other_name}) std::filesystem::remove(file);
 }

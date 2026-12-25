@@ -181,6 +181,7 @@ th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white
 .traj{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:8px}
 .traj polyline{fill:none;stroke:var(--accent);stroke-width:2}.traj .start{fill:#16a34a}.traj .end{fill:#dc2626}
 </style></head><body>)" << body.str() << "</body></html>\n";
+  if (!out.flush()) throw srf_engine::i18n::Error("cannot write %s: is the disk full?", output.c_str());
   std::printf(tr("Report written: %s (%zu topics, %llu messages)\n"), output.c_str(), s.topics.size(),
               static_cast<unsigned long long>(s.total));
   return 0;
