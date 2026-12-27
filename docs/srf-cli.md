@@ -60,6 +60,8 @@ srf app list [--seconds N]           Apps on the network and behind them
 srf app info APP...                  Each chosen App: nodes, topics with QoS, services, actions, links, clocks, relay
 srf app graph [--services]           Tree, links, topic publishers, service owners
 srf app server add|move|remove …     Change the servers a running App connects to
+srf app fallback APP SERVER …        Servers that take over when one fails
+srf app relay APP on|off             Join the Apps attached to a running App, or not
 srf app run router [...]             Run an App that only joins other Apps
 srf key new FILE | key show FILE     Make this machine's key pair | print its public key
 srf bag record [-a | TOPIC...] -o FILE   Record    ┐
@@ -275,7 +277,7 @@ router#99138b                127.0.0.1:7003         v17      -      direct
 
 ### `srf app info APP...`
 
-Shows every App that matches, starting with its nodes and their classes, then in the order of `ros2 node info` (Subscribers, Publishers, Service Servers, Action Servers) with the QoS and node of each topic, then what srf adds: links (round trip, rates, dropped), clock offsets, `relay` and `relay_filter`. Service and action clients are not listed, because Apps do not announce them.
+Shows every App that matches, starting with its nodes and their classes, then in the order of `ros2 node info` (Subscribers, Publishers, Service Servers, Action Servers) with the QoS and node of each topic, then what srf adds: links (round trip, rates, dropped), clock offsets, its servers (and where it moved to) and `relay`. Service and action clients are not listed, because Apps do not announce them.
 
 ### `srf app graph [--services]`
 
@@ -289,9 +291,9 @@ It prints:
 
 An App that is connected but does not answer is shown as `(no answer)` ("no response").
 
-### `srf app server add|move APP HOST:PORT PUBLIC_KEY` · `srf app server remove APP HOST:PORT`
+### `srf app server add|move APP HOST:PORT PUBLIC_KEY [--name NAME] [--no-connect]` · `srf app server remove|connect|disconnect|return APP NAME|HOST:PORT`
 
-Tells a running App to connect to one more server, to move to another one, or to leave one, without a restart ([what the App does](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app.md)).
+Tells a running App to connect to one more server, to move to another one, to forget one, or to attach to and leave one it knows (`network.servers` of its app.yaml), without a restart. `--no-connect` only notes the address, for a `fallback` ([what the App does](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app.md)).
 
 ```bash
 srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
@@ -302,6 +304,19 @@ srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000
 - Prints what the App answered and exits with 1 when it refused: not reachable, another key, refused, timed out (3 s), or already there. After a failed move the App stays with its old server.
 - The App's app.yaml does not change. After a restart it connects to the servers written there.
 - The printed address is as seen from the **App**: `127.0.0.1` means the App's own machine.
+
+### `srf app fallback APP SERVER|--hand-out [OTHER]... [--silent SEC] [--slow-over SEC --slow-for SEC] [--next SEC] [--return SEC]`
+
+Sets the servers that take over when `SERVER` (its name in that App) is silent or slow ([how it works](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#when-a-server-fails--fallback)). No `OTHER`: no fallback any more. `--hand-out` sets what the App tells the Apps attached to it. `--next`: how long to try one server before the next (3 s by default). `--return`: go back once `SERVER` has been up for that long; `srf app server return APP SERVER` sends it back now.
+
+```bash
+srf app fallback pak leader1 leader2 --silent 3 --slow-over 0.2 --slow-for 10 --server 192.168.0.10:9000 --config pc.yaml
+srf app fallback leader1 --hand-out leader2 --server 192.168.0.10:9000 --config pc.yaml
+```
+
+### `srf app relay APP on|off [--filter-app APP]... [--filter-server NAME|all]...`
+
+Switches whether the App passes messages between the Apps attached to it, and which ([relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay)). The filter is replaced as a whole. Keys as for `srf app server`; both last until the App restarts.
 
 ### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
 
@@ -320,7 +335,7 @@ srf app run router --port 9000 --config router.yaml --relay-filter viz    # view
 | `--key-file` | none | the router's secret key, when it is not in `--config` |
 | `--relay-filter` | none | pass on only when the sender or the receiver is one of these [Apps](#choosing-apps). Repeat it for several (`--relay-filter viz --relay-filter '/robot.*/'`). **Without it everything passes, and one robot's `cmd_vel` drives the others** — it prints a warning |
 
-It logs each App that attaches and detaches. Message types it does not know pass too. The rules are the engine's: [relay and relay_filter](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay-relay_filter). Added round trip on one PC: 16 B 0.08 → 0.09 ms median and 0.25 → 0.5 ms at 95 %, 100 kB 0.9 → 1.9 ms median and 1.3 → 2.6 ms at 95 %.
+It logs each App that attaches and detaches. Message types it does not know pass too. The rules are the engine's: [relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay). Added round trip on one PC: 16 B 0.08 → 0.09 ms median and 0.25 → 0.5 ms at 95 %, 100 kB 0.9 → 1.9 ms median and 1.3 → 2.6 ms at 95 %.
 
 ### `srf key new FILE` · `srf key show FILE`
 

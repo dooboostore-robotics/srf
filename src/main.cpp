@@ -36,8 +36,10 @@ constexpr Usage kUsage[] = {
     {"app list [--seconds N]", tr_later("srf.main.apps_on_this_network_and")},
     {"app info APP...", tr_later("srf.main.nodes_topics_services_actions_links")},
     {"app graph [--services]", tr_later("srf.main.tree_of_the_apps_their")},
-    {"app server add|move APP HOST:PORT PUBLIC_KEY", tr_later("srf.main.make_a_running_app_connect")},
-    {"app server remove APP HOST:PORT", tr_later("srf.main.disconnect_it_from_a_server")},
+    {"app server add|move APP HOST:PORT PUBLIC_KEY [--name NAME] [--no-connect]", tr_later("srf.main.make_a_running_app_connect")},
+    {"app server remove|connect|disconnect|return APP NAME|HOST:PORT", tr_later("srf.main.disconnect_it_from_a_server")},
+    {"app fallback APP SERVER|--hand-out [OTHER]... [--silent SEC] [--slow-over SEC --slow-for SEC] [--next SEC] [--return SEC]", tr_later("srf.main.servers_to_use_when_one")},
+    {"app relay APP on|off [--filter-app APP]... [--filter-server NAME|all]...", tr_later("srf.main.switch_the_relay_of_a")},
     {"app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...", tr_later("srf.main.join_the_apps_that_connect")},
     {"key new FILE | key show FILE", tr_later("srf.main.make_the_key_pair_of")},
     {"", ""},
@@ -118,6 +120,12 @@ int main(int argc, char** argv) {
     }
     if (group == "app" && command == "server") {
       return app_server(args);
+    }
+    if (group == "app" && command == "fallback") {
+      return app_fallback(args);
+    }
+    if (group == "app" && command == "relay") {
+      return app_relay(args);
     }
     if (group == "app" && command == "run") {
       const bool named = words.size() > 2 && words[2][0] != '-';

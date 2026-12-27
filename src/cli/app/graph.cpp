@@ -38,7 +38,7 @@ int app_graph(const srf_engine::Args& args) {
   std::printf("  %-40s %-7s %-6s %s\n", "app", "listen", "keys", "servers");
   for (const auto& entry : apps) {
     std::vector<std::string> servers;
-    for (const auto& server : entry["servers"].as_array()) servers.push_back(server.as_string());
+    for (const auto& server : entry["servers"].as_array()) if (server["connect"].as_bool()) servers.push_back(srf_engine::net::server_text(server));
     const auto listen = entry["listen"].as_int();
     std::printf("  %-40s %-7s %-6s %s\n", label[entry["id"].as_string()].c_str(),
                 listen ? std::to_string(listen).c_str() : "-", entry["authenticated"].as_bool() ? "yes" : "-", join(servers).c_str());

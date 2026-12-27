@@ -60,6 +60,8 @@ srf app list [--seconds N]           Apps on the network and behind them
 srf app info APP...                  Each chosen App: nodes, topics with QoS, services, actions, links, clocks, relay
 srf app graph [--services]           Tree, links, topic publishers, service owners
 srf app server add|move|remove …     Change the servers a running App connects to
+srf app fallback APP SERVER …        Servers that take over when one fails
+srf app relay APP on|off             Join the Apps attached to a running App, or not
 srf app run router [...]             Run an App that only joins other Apps
 srf key new FILE | key show FILE     Make this machine's key pair | print its public key
 srf bag record [-a | TOPIC...] -o FILE   Record    ┐
@@ -275,7 +277,7 @@ router#99138b                127.0.0.1:7003         v17      -      direct
 
 ### `srf app info APP...`
 
-맞는 App을 모두 보여 준다. 노드와 그 클래스가 먼저 나오고, 그다음은 `ros2 node info`의 차례(Subscribers, Publishers, Service Servers, Action Servers)로 토픽마다 QoS와 노드가 붙는다. 마지막은 srf가 더한 것이다: 연결(왕복 시간, 속도, 버린 수), 시계 차이, `relay`와 `relay_filter`. 서비스 클라이언트와 액션 클라이언트는 App이 알리지 않으므로 나오지 않는다.
+맞는 App을 모두 보여 준다. 노드와 그 클래스가 먼저 나오고, 그다음은 `ros2 node info`의 차례(Subscribers, Publishers, Service Servers, Action Servers)로 토픽마다 QoS와 노드가 붙는다. 마지막은 srf가 더한 것이다: 연결(왕복 시간, 속도, 버린 수), 시계 차이, 서버들(옮겼으면 어디로인지도)과 `relay`. 서비스 클라이언트와 액션 클라이언트는 App이 알리지 않으므로 나오지 않는다.
 
 ### `srf app graph [--services]`
 
@@ -289,9 +291,9 @@ router#99138b                127.0.0.1:7003         v17      -      direct
 
 붙어 있지만 답하지 않는 App은 `(no answer)`으로 나온다.
 
-### `srf app server add|move APP HOST:PORT PUBLIC_KEY` · `srf app server remove APP HOST:PORT`
+### `srf app server add|move APP HOST:PORT PUBLIC_KEY [--name NAME] [--no-connect]` · `srf app server remove|connect|disconnect|return APP NAME|HOST:PORT`
 
-돌고 있는 App에게, 다시 시작하지 않고 server 하나에 더 붙거나, 다른 server로 옮기거나, 하나에서 떨어지라고 시킨다([App이 하는 일](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app_KO.md)).
+돌고 있는 App에게, 다시 시작하지 않고 server 하나에 더 붙거나, 다른 server로 옮기거나, 하나를 잊거나, 아는 server(app.yaml의 `network.servers`)에 붙고 떨어지라고 시킨다. `--no-connect`는 주소만 적어 둔다(`fallback`에 쓸 것)([App이 하는 일](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app_KO.md)).
 
 ```bash
 srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
@@ -302,6 +304,19 @@ srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000
 - App이 답한 것을 찍고, 거절했으면 1로 끝난다: 닿지 않음, 다른 열쇠, 거절됨, 시간 초과(3초), 이미 있음. 옮기기가 실패하면 App은 예전 server에 그대로 있다.
 - App의 app.yaml은 바뀌지 않는다. 다시 시작하면 거기 적힌 server에 붙는다.
 - 찍히는 주소는 그 **App**이 보는 주소다: `127.0.0.1`은 App 자신의 컴퓨터를 뜻한다.
+
+### `srf app fallback APP SERVER|--hand-out [OTHER]... [--silent SEC] [--slow-over SEC --slow-for SEC] [--next SEC] [--return SEC]`
+
+`SERVER`(그 App이 부르는 이름)가 소식이 없거나 느리면 대신 맡을 server들을 정한다([어떻게 되나](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#서버가-안-될-때--fallback)). `OTHER`가 없으면 예비를 없앤다. `--hand-out`은 그 App이 자기에게 붙은 App들에게 알려 주는 것을 정한다. `--next`: 한 server에 이만큼 붙어 보고 다음으로(기본 3초). `--return`: `SERVER`가 그만큼 내내 살아 있으면 돌아간다. 지금 돌려보내려면 `srf app server return APP SERVER`.
+
+```bash
+srf app fallback pak leader1 leader2 --silent 3 --slow-over 0.2 --slow-for 10 --server 192.168.0.10:9000 --config pc.yaml
+srf app fallback leader1 --hand-out leader2 --server 192.168.0.10:9000 --config pc.yaml
+```
+
+### `srf app relay APP on|off [--filter-app APP]... [--filter-server NAME|all]...`
+
+그 App이 자기에게 붙은 App들 사이를 이어 줄지, 무엇을 이을지 바꾼다([relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#누가-누구와-말할-수-있나--relay)). 거르기는 통째로 바뀐다. 열쇠는 `srf app server`와 같고, 둘 다 App을 다시 시작할 때까지만이다.
 
 ### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
 
@@ -320,7 +335,7 @@ srf app run router --port 9000 --config router.yaml --relay-filter viz    # view
 | `--key-file` | 없음 | `--config`에 없을 때, router의 비밀 열쇠 |
 | `--relay-filter` | 없음 | 보내는 쪽이나 받는 쪽이 이 [App들](#app-고르기) 가운데 하나일 때만 전달한다. 여럿이면 되풀이한다 (`--relay-filter viz --relay-filter '/robot.*/'`). **없으면 모두 전달되어 로봇 하나의 `cmd_vel`이 다른 로봇까지 몬다** — 이때는 경고를 찍는다 |
 
-App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타입도 전달한다. 규칙은 엔진의 것이다: [relay와 relay_filter](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#누가-누구와-말할-수-있나--relay-relay_filter). PC 한 대에서 늘어나는 왕복 시간: 16 B는 중간값 0.08 → 0.09 ms, 95 %에서 0.25 → 0.5 ms. 100 kB는 중간값 0.9 → 1.9 ms, 95 %에서 1.3 → 2.6 ms.
+App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타입도 전달한다. 규칙은 엔진의 것이다: [relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#누가-누구와-말할-수-있나--relay). PC 한 대에서 늘어나는 왕복 시간: 16 B는 중간값 0.08 → 0.09 ms, 95 %에서 0.25 → 0.5 ms. 100 kB는 중간값 0.9 → 1.9 ms, 95 %에서 1.3 → 2.6 ms.
 
 ### `srf key new FILE` · `srf key show FILE`
 

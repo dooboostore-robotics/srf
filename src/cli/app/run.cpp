@@ -12,27 +12,28 @@ std::string joined(const std::vector<std::string>& items) {
   return out;
 }
 
-// 중계만 하는 App: 노드도 화면도 없다. 무엇을 누구 사이에 넘길지는 엔진 (PeerNetworkOptions::relay · relay_filter) 이 정한다
+// 중계만 하는 App: 노드도 화면도 없다. 무엇을 누구 사이에 넘길지는 엔진 (PeerNetworkOptions::relay) 이 정한다
 int run_router(const srf_engine::Args& args) {
   srf_engine::Context::Options options;
   options.name = options.network.name = args.get("--name", "router");
   options.network.host = args.get("--host", "0.0.0.0");
   options.network.port = static_cast<std::uint16_t>(args.get("--port", 9000));
-  options.network.relay = true;
   options.network.secret_key = srf_engine::net::key_argument(args);
   const auto path = args.value("--config");
   (path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig()).add_network(options.network, srf_engine::net::security_argument(args));  // 붙어도 되는 App 의 목록 (network.clients)
-  options.network.relay_filter = args.values("--relay-filter");
-  if (options.network.relay_filter.empty() && args.flag("--relay-filter")) {
-    throw std::invalid_argument(tr("srf.run.relay_filter_has_no_value"));
-  }
+  options.network.relay.enabled = true;
+  if (auto apps = args.values("--relay-filter"); !apps.empty()) options.network.relay.filter = {std::move(apps), {}, false};  // 명령줄이 파일의 network.relay.filter 보다 먼저다
+  else if (args.flag("--relay-filter")) throw std::invalid_argument(tr("srf.run.relay_filter_has_no_value"));
+  std::vector<std::string> filter = options.network.relay.filter.apps;
+  if (options.network.relay.filter.all_servers) filter.push_back("servers");
+  for (const auto& name : options.network.relay.filter.servers) filter.push_back("server " + name);
   if (const auto unknown = args.unknown(); !unknown.empty()) throw srf_engine::i18n::Error("srf.run.unknown_option", joined(unknown).c_str());
   if (!args.positional().empty()) throw srf_engine::i18n::Error("srf.run.unknown_argument", joined(args.positional()).c_str());
 
   srf_engine::App app(nullptr, options);
   auto& network = *app.context().peer_network();
-  std::fputs(srf_engine::i18n::text("srf.run.relay_filter_ctrl_c_quit", srf_engine::net::app_tag(app.context().name(), app.context().id()).c_str(), options.network.host, static_cast<unsigned>(network.port()), options.network.relay_filter.empty() ? tr("srf.run.none_all_apps") : joined(options.network.relay_filter).c_str()).c_str(), stdout);
-  if (options.network.relay_filter.empty()) {
+  std::fputs(srf_engine::i18n::text("srf.run.relay_filter_ctrl_c_quit", srf_engine::net::app_tag(app.context().name(), app.context().id()).c_str(), options.network.host, static_cast<unsigned>(network.port()), filter.empty() ? tr("srf.run.none_all_apps") : joined(filter).c_str()).c_str(), stdout);
+  if (filter.empty()) {
     std::printf("%s", tr("srf.run.warning_this_joins_every_app"));
   }
   std::fflush(stdout);

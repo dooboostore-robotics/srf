@@ -64,12 +64,14 @@ void print_app(const FoundApp& app, std::uint64_t self) {
                     link["endpoint"].as_string() + "  " + link_stats(link) + "  dropped " + std::to_string(link["dropped"].as_int()));
   }
   section("Links", links);
+  std::vector<std::string> servers;
+  for (const auto& server : info["servers"].as_array()) servers.push_back(srf_engine::net::server_text(server));
+  section("Servers", servers);
   for (const auto& clock : info["clocks"].as_array())
     if (id_of(clock) != self) clocks.push_back(srf_engine::net::app_tag(clock["app"].as_string(), id_of(clock)) + "  " + clock["text"].as_string());
   section("Clock offsets", clocks);
-  std::string filter;
-  for (const auto& entry : info["relay_filter"].as_array()) filter += (filter.empty() ? "" : ", ") + entry.as_string();
-  std::printf("  Relay: %s\n  Relay filter: %s\n", info["relay"].as_bool() ? "true" : "false", filter.empty() ? "-" : filter.c_str());
+  const std::string filter = srf_engine::net::relay_filter_text(info["relay"]);
+  std::printf("  Relay: %s\n  Relay filter: %s\n", info["relay"]["enabled"].as_bool() ? "true" : "false", filter.empty() ? "-" : filter.c_str());
 }
 
 }  // namespace

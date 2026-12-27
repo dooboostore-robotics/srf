@@ -34,7 +34,7 @@ extern std::atomic<bool> g_stop;  // Ctrl+C
 
 
 // 값 없는 플래그 (나머지 "-x 값" 은 옵션)
-inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-i", "--include-message-info", "-v", "--verbose", "-h", "--help", "--start-paused"};
+inline const std::set<std::string> kFlags = {"-a", "--loop", "--compress", "--services", "--once", "--full-length", "-i", "--include-message-info", "-v", "--verbose", "-h", "--help", "--start-paused", "--no-connect", "--hand-out"};
 std::string server_address(const srf_engine::Args& args);  // --server (auto = 자동 발견), 없으면 SRF_SERVER, 없으면 127.0.0.1:9000
 std::vector<std::string> split_commas(const std::string& text);
 // 로봇에 붙는 Context 설정 (열쇠까지).
@@ -74,6 +74,8 @@ int app_list(const srf_engine::Args& args);
 int app_info(const srf_engine::Args& args);
 int app_graph(const srf_engine::Args& args);
 int app_server(const srf_engine::Args& args);
+int app_fallback(const srf_engine::Args& args);
+int app_relay(const srf_engine::Args& args);
 int app_run(const std::string& name, const srf_engine::Args& args);  // args: 이름 뒤의 것
 int service_call(const srf_engine::Args& args);
 int key(const srf_engine::Args& args, const std::string& command);  // new · show
