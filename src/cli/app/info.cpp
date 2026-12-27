@@ -83,6 +83,7 @@ int app_info(const srf_engine::Args& args) {
     return 2;
   }
   const auto wanted = srf_engine::net::AppFilter(args.positional());
+  srf_engine::net::refuse_nodes(wanted, "srf app info");
   const auto found = collect_apps(args, "srf_app");
   int shown = 0;
   for (const auto& app : found.apps) {

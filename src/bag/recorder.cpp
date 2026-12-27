@@ -52,9 +52,9 @@ void Recorder::start(srf_engine::Context& context) {
     }
   });
   hook_id_ = context.topics().add_publish_hook(
-      [this](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos,
-             const srf_engine::detail::Delivery& delivery) {
-        on_publish(topic, type, message, qos, delivery);
+      [this, id = context.id(), name = context.name()](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos,
+                                                       const srf_engine::detail::Delivery& delivery) {
+        if (srf_engine::detail::from_chosen(options_.from, delivery, id, name)) on_publish(topic, type, message, qos, delivery);
       });
   if (!options_.quiet) {
     system_log(srf_engine::LogLevel::Info, "srf.bag", "recording → %s (%s%s%s)", files_.back().c_str(),

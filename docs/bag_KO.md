@@ -53,6 +53,7 @@ tests/test_bag.cpp
 |---|---|
 | `srf bag record -a -o FILE` | 로봇의 모든 토픽을 녹화한다. 로봇 터미널(`system/terminal/*`)은 뺀다: 친 암호가 파일에 들어가기 때문이다. 녹화하려면 이름을 적는다. 나중에 생긴 토픽도 담는다(1초마다 확인) |
 | `srf bag record scan odom tf -o FILE` | 고른 토픽만 |
+| `srf bag record -a --app pak:lidar_front -o FILE` | [이 App이나 노드](srf-cli_KO.md#app-고르기)가 낸 것만 |
 | `--duration 10m` | 정한 시간만 녹화한다 (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | 원래 시간 간격과 원래 QoS로 재생한다 (늦게 붙은 쪽도 latched인 `map`, `tf_static`을 받는다) |
 | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | 재생 속도, 되풀이, 토픽 고르기, 앞부분 건너뛰기 (건너뛴 부분의 마지막 latched 값, 예를 들어 `map`과 `tf_static`은 낸 곳마다 하나씩 먼저 낸다) |

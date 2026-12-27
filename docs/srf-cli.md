@@ -49,9 +49,9 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf
 ```text
 srf topic list                       Robot's topics and types
 srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, class, App, QoS, received, dropped)
-srf topic hz TOPIC                   Receive rate (every second)
-srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i]   Print message contents (rosout in log format)
-srf topic relay INPUT OUTPUT         Publish a topic again under another name
+srf topic hz TOPIC [--app APP]       Receive rate (every second)
+srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--app APP]   Print message contents (rosout in log format)
+srf topic relay INPUT OUTPUT [--app APP]   Publish a topic again under another name
 srf param list [NODE]                Parameters of a node (without NODE: of every node)
 srf param get NODE NAME              Print a value
 srf param set NODE NAME VALUE        Change a value
@@ -80,7 +80,10 @@ Where a command takes an `APP`, it is `name` (every App of that name), `name#id`
 srf app info pak '/pa2.*/'
 srf param get lds03 enable_scan --app pak            # one App must answer: several are an error with the candidates
 srf app run router --relay-filter viz --relay-filter '/tablet.*/'
+srf topic echo scan --app pak:lidar_front            # only what this node of pak publishes
 ```
+
+In `topic echo`, `topic hz`, `topic relay` and `bag record` a node may follow a `:`: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front` (that node of every App). Without `--app` they take messages from all. The other commands refuse a node and say why. All forms and places: [Choosing Apps and nodes](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes).
 
 ### Common options
 
@@ -347,7 +350,7 @@ Record, replay, summary, export and report are documented with their options in 
 
 | Command | Options |
 |---|---|
-| `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`--output` instead of `-o`) |
+| `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m`, `--app APP` (`--output` instead of `-o`) |
 | `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |

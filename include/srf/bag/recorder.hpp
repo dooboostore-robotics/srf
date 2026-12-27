@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "srf_engine/extension.hpp"
+#include "srf_engine/net/origin.hpp"
 #include "srf_engine/qos.hpp"
 
 namespace srf_engine::net {
@@ -35,6 +36,7 @@ class Writer;
 struct RecorderOptions {
   std::string path;                 // 예: "/data/run1.mcap"
   std::vector<std::string> topics;  // 비우면 전부 (recorded_by_default 가 아닌 것은 빼고)
+  srf_engine::net::AppFilter from;  // 이 App · 노드가 낸 것만 ({"pak"} · {"pak:lidar_front"}). 비우면 모두
   std::size_t max_queue = 100000;   // 기록 스레드가 밀릴 때 쌓아 둘 메시지 수. 넘치면 버리고 센다
   bool compress = false;            // zstd 청크로 압축 (이 빌드에 zstd가 있어야 한다)
   // 파일 나누기: 둘 중 하나라도 넘으면 다음 파일로 (0 = 나누지 않음). 나누면 이름은 run1_0.mcap, run1_1.mcap ...

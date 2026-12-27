@@ -61,7 +61,7 @@ translation:
   "srf.main.language_of_these_texts_this": "이 글의 언어. 없으면 시스템의 언어"
   "srf.main.make_a_running_app_connect": "켜져 있는 앱을 다른 서버에도 연결하거나 서버를 바꾼다"
   "srf.main.make_the_key_pair_of": "이 기계의 열쇠를 만들거나 공개키를 다시 보인다"
-  "srf.main.name_name_id_id_or": "name · name#id · '#id' · '/regex/'. 따옴표로 감싸고, 여럿이면 되풀이하세요: --app pak --app '/pa2.*/'"
+  "srf.main.name_name_id_id_or": "name · name#id · '#id' · '/regex/'. 따옴표로 감싸고, 여럿이면 되풀이하세요: --app pak --app '/pa2.*/'. 토픽에는 노드 하나도: --app pak:lidar_front"
   "srf.main.nodes_topics_services_actions_links": "앱의 노드 · 토픽 · 서비스 · 액션 · 연결 · 시계"
   "srf.main.parameters_of_a_node_also": "노드의 파라미터와 토픽 스위치 enable_TOPIC (--app APP: 같은 노드가 여러 앱에 있을 때)"
   "srf.main.play_recordings_at_their_recorded": "녹화를 그때의 시각과 QoS로 재생한다. 나눠 녹화한 파일은 이어서 재생한다"

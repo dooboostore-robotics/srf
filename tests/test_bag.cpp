@@ -294,6 +294,32 @@ SRF_TEST(bag_leaves_terminal_topics_out_unless_named) {  // 터미널에 친 비
   CHECK(recorded({"system/terminal/out"}).find("s3cret-shown") != std::string::npos);
 }
 
+SRF_TEST(bag_records_only_the_chosen_node) {
+  const auto recorded = [](const srf_engine::net::AppFilter& from) {
+    srf::bag::RecorderOptions options;
+    options.path = temp_path("from.mcap");
+    std::filesystem::remove(options.path);
+    options.from = from, options.quiet = true;
+    srf_engine::Context::Options context_options;
+    context_options.name = "pak";
+    {
+      srf_engine::App app(nullptr, context_options, srf_engine::extensions(std::make_unique<srf::bag::Recorder>(options)));
+      srf_engine::Node front(app.context(), "front"), rear(app.context(), "rear");
+      front.publish("scan", srf_engine::msgs::String{"F"}), rear.publish("scan", srf_engine::msgs::String{"R"});
+      app.shutdown();
+    }
+    std::string out;
+    srf::bag::Reader reader(options.path);
+    for (srf::bag::Message message; reader.next(message);)
+      if (message.channel->topic == "scan") out += message.channel->metadata.at("srf.node") + " ";
+    return out;
+  };
+  CHECK_EQ(std::string("front rear "), recorded({}));
+  CHECK_EQ(std::string("front "), recorded({"pak:front"}));
+  CHECK_EQ(std::string("rear "), recorded({":/r.*/"}));
+  CHECK_EQ(std::string(""), recorded({"pa23:front"}));
+}
+
 SRF_TEST(bag_keeps_who_sent_each_message) {
   // 두 노드가 같은 토픽을 낸다: 채널이 갈리고, 이름은 채널 메타데이터에 한 번만
   const std::string path = temp_path("origin.mcap");

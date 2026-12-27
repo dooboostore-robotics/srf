@@ -61,7 +61,7 @@ translation:
   "srf.main.language_of_these_texts_this": "Language of these texts: this, else that of the system"
   "srf.main.make_a_running_app_connect": "Make a running app connect to one more server, or to another one"
   "srf.main.make_the_key_pair_of": "Make the key pair of this machine, or show its public key"
-  "srf.main.name_name_id_id_or": "name, name#id, '#id' or '/regex/', in quotes. Repeat the option for several: --app pak --app '/pa2.*/'"
+  "srf.main.name_name_id_id_or": "name, name#id, '#id' or '/regex/', in quotes. Repeat the option for several: --app pak --app '/pa2.*/'. For topics also one node: --app pak:lidar_front"
   "srf.main.nodes_topics_services_actions_links": "Nodes, topics, services, actions, links and clocks of an app"
   "srf.main.parameters_of_a_node_also": "Parameters of a node, also the topic switches enable_TOPIC (--app APP: when several apps have the node)"
   "srf.main.play_recordings_at_their_recorded": "Play recordings at their recorded times and QoS; split files one after the other"

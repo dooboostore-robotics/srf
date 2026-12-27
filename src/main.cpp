@@ -18,7 +18,7 @@ struct Usage {
 };
 using srf_engine::i18n::tr_later;
 constexpr Usage kUsage[] = {
-    {"bag record [-a | TOPIC...] -o FILE [--duration 10m] [--compress] [--max-size 500M] [--max-duration 10m]", tr_later("srf.main.record_the_topics_of_a")},
+    {"bag record [-a | TOPIC...] -o FILE [--duration 10m] [--compress] [--max-size 500M] [--max-duration 10m] [--app APP]...", tr_later("srf.main.record_the_topics_of_a")},
     {"bag play [PREFIX/=]FILE... [--rate R] [--loop] [--topics a,b] [--remap old:=new,...] [--delay SEC] [--start-paused] [--start-offset SEC] [--playback-duration SEC]", tr_later("srf.main.play_recordings_at_their_recorded")},
     {"bag play FILE... --port PORT [--host ADDRESS] [--security on|off]", tr_later("srf.main.apps_connect_to_the_player")},
     {"bag info [-v] FILE...", tr_later("srf.main.topics_types_counts_hz_sizes")},
@@ -26,10 +26,10 @@ constexpr Usage kUsage[] = {
     {"bag report FILE... [-o report.html]", tr_later("srf.main.summary_report_one_html_page")},
     {"", ""},
     {"topic list", tr_later("srf.main.topics_and_their_types")},
-    {"topic hz TOPIC", tr_later("srf.main.rate_at_which_a_topic")},
+    {"topic hz TOPIC [--app APP]...", tr_later("srf.main.rate_at_which_a_topic")},
     {"topic info [-v] TOPIC", tr_later("srf.main.type_publishers_and_subscribers_v")},
-    {"topic echo TOPIC [--once] [--field a.b] [--full-length] [-i]", tr_later("srf.main.contents_as_yaml_long_arrays")},
-    {"topic relay INPUT OUTPUT", tr_later("srf.main.publish_a_topic_again_under")},
+    {"topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--app APP]...", tr_later("srf.main.contents_as_yaml_long_arrays")},
+    {"topic relay INPUT OUTPUT [--app APP]...", tr_later("srf.main.publish_a_topic_again_under")},
     {"param list [NODE] | get NODE NAME | set NODE NAME VALUE", tr_later("srf.main.parameters_of_a_node_also")},
     {"service call NAME [TEXT]", tr_later("srf.main.call_a_service_whose_request")},
     {"", ""},

@@ -9,7 +9,7 @@ int bag_record(const srf_engine::Args& args) {
   const bool all = args.flag("-a");
   if (path.empty() || (!all && args.positional().empty())) {
     std::fprintf(stderr, "usage: srf bag record [-a | TOPIC...] -o FILE [--server HOST:PORT] [--duration SEC] [--compress]\n"
-                         "                      [--max-size 500M] [--max-duration 10m]\n");
+                         "                      [--max-size 500M] [--max-duration 10m] [--app APP]...\n");
     return 2;
   }
   const std::string robot = server_address(args);
@@ -19,6 +19,7 @@ int bag_record(const srf_engine::Args& args) {
   recorder_options.compress = args.flag("--compress");
   recorder_options.max_bytes = parse_size(args.get("--max-size"));
   recorder_options.max_duration = parse_duration(args.get("--max-duration"));
+  recorder_options.from = srf_engine::net::AppFilter(args.values("--app"));
   recorder_options.topics = all ? std::vector<std::string>{} : args.positional();
   auto recorder = std::make_unique<srf::bag::Recorder>(recorder_options);
   auto* recorder_ptr = recorder.get();

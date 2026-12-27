@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `--app APP` in `srf topic echo`, `hz`, `relay` and `srf bag record` (`RecorderOptions::from`): only what that App, or one node of it (`pak:lidar_front`), publishes.
 - `srf bag export --format frames`: for another program, JSON lines with the bytes of each image right after its line, also to standard output (`-o -`). `--start`, `--end` and `--every` cut the range for every format.
 - `srf bag export` and `srf bag report` never write over a recording: an `-o` that is an existing `.mcap` file is refused.
 - `srf bag record` and the `Recorder` inside an app never write over a file: a name that exists is refused, also a recording that was cut off, and with split files any `run1_N.mcap`.

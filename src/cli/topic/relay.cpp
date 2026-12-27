@@ -53,7 +53,7 @@ std::string loop_text(const std::string& input, const std::string& output, const
 int topic_relay(const srf_engine::Args& args) {
   const auto topics = args.positional();
   if (topics.size() != 2) {
-    std::fprintf(stderr, "usage: srf topic relay INPUT OUTPUT [--server HOST:PORT]\n");
+    std::fprintf(stderr, "usage: srf topic relay INPUT OUTPUT [--app APP]... [--server HOST:PORT]\n");
     return 2;
   }
   const std::string input = topics[0], output = topics[1];
@@ -63,12 +63,13 @@ int topic_relay(const srf_engine::Args& args) {
   }
   const std::string robot = server_address(args);
   std::atomic<std::uint64_t> count{0};
+  const srf_engine::net::AppFilter from(args.values("--app"));
   auto options = peer_options(args, "srf_topic_relay");
   srf_engine::App app(nullptr, options);
   // 구독 콜백은 QoS 를 모른다: 받은 메시지를 QoS 와 함께 주는 발행 훅에서 잇는다 (녹화와 같은 자리).
   // 연결되기 전에 단다 — 구독을 알리기 전에 온 latched 값은 다시 오지 않는다 (중복으로 버려진다)
-  app.context().topics().add_publish_hook([&](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos, const auto&) {
-    if (topic != input) {
+  app.context().topics().add_publish_hook([&](const std::string& topic, std::type_index type, const std::shared_ptr<const void>& message, srf_engine::QoS qos, const auto& delivery) {
+    if (topic != input || !srf_engine::detail::from_chosen(from, delivery, app.context().id(), app.context().name())) {
       return;
     }
     if (const auto* codec = srf_engine::net::find_topic_type(type)) {

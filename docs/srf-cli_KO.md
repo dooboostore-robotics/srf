@@ -49,9 +49,9 @@ cmake --install srf/build --prefix ~/.local          # → ~/.local/bin/srf
 ```text
 srf topic list                       Robot's topics and types
 srf topic info [-v] TOPIC            Type, publishers, subscriptions (-v: node, class, App, QoS, received, dropped)
-srf topic hz TOPIC                   Receive rate (every second)
-srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i]   Print message contents (rosout in log format)
-srf topic relay INPUT OUTPUT         Publish a topic again under another name
+srf topic hz TOPIC [--app APP]       Receive rate (every second)
+srf topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--app APP]   Print message contents (rosout in log format)
+srf topic relay INPUT OUTPUT [--app APP]   Publish a topic again under another name
 srf param list [NODE]                Parameters of a node (without NODE: of every node)
 srf param get NODE NAME              Print a value
 srf param set NODE NAME VALUE        Change a value
@@ -80,7 +80,10 @@ srf -h | --help                      Usage
 srf app info pak '/pa2.*/'
 srf param get lds03 enable_scan --app pak            # one App must answer: several are an error with the candidates
 srf app run router --relay-filter viz --relay-filter '/tablet.*/'
+srf topic echo scan --app pak:lidar_front            # only what this node of pak publishes
 ```
+
+`topic echo`, `topic hz`, `topic relay`, `bag record`에서는 `:` 뒤에 노드도 쓸 수 있다: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front`(모든 App의 그 노드). `--app`이 없으면 모두에게서 받는다. 다른 명령은 노드를 적으면 까닭을 말하고 끝난다. 모든 꼴과 자리는 [App · 노드 고르기](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)에 있다.
 
 ### 공통 옵션
 
@@ -347,7 +350,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 
 | 명령 | 옵션 |
 |---|---|
-| `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m` (`-o` 대신 `--output`) |
+| `bag record [-a \| TOPIC...] -o FILE` | `--duration 10m`, `--compress`, `--max-size 500M`, `--max-duration 10m`, `--app APP` (`-o` 대신 `--output`) |
 | `bag play FILE...` | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC`, `--playback-duration SEC`, `--delay SEC`, `--start-paused`, `--remap old:=new,...`, `--port PORT` (with `--host ADDRESS`, `--security on\|off`) |
 | `bag info FILE...` | `-v` |
 | `bag export FILE... --format jsonl\|csv\|foxglove -o OUT` | `--topics a,b` |

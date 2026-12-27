@@ -53,6 +53,7 @@ tests/test_bag.cpp
 |---|---|
 | `srf bag record -a -o FILE` | Record all of the robot's topics except the robot terminal (`system/terminal/*`: typed passwords would end up in the file; name them to record them). Topics that appear later are picked up too (checked every second) |
 | `srf bag record scan odom tf -o FILE` | Only the selected topics |
+| `srf bag record -a --app pak:lidar_front -o FILE` | Only what [these Apps or nodes](srf-cli.md#choosing-apps) publish |
 | `--duration 10m` | Record for a fixed time (`30` · `90s` · `10m` · `1h`) |
 | `srf bag play FILE` | Replay with the original timing and original QoS (late joiners still receive latched `map` and `tf_static`) |
 | `--rate R`, `--loop`, `--topics a,b`, `--start-offset SEC` | Playback speed, loop, topic selection, skip the beginning (the last latched value of each publisher in the skipped part, such as `map` and `tf_static`, is published first) |
