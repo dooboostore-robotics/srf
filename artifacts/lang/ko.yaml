@@ -1,4 +1,4 @@
-extends: default.yaml
+extends: ./default.yaml
 translation:
   "srf.call.calling_failed": "서비스를 부르지 못했다: %s: %s\n"
   "srf.call.for_services_whose_request_and": "  요청과 답이 String인 서비스에 쓴다: srf service call prompt/submit \"캔 넣어\"\n"
