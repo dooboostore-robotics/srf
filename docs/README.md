@@ -44,6 +44,7 @@ Figures and screenshots are in [`images/`](images/).
 | [srf-tf](https://github.com/dooboostore-robotics/srf-tf#readme) | [robot_state_publisher](https://github.com/dooboostore-robotics/srf-tf/blob/main/docs/robot_state_publisher.md) · [tf_echo](https://github.com/dooboostore-robotics/srf-tf/blob/main/docs/tf_echo.md) |
 | [srf-control](https://github.com/dooboostore-robotics/srf-control#readme) | [Hardware control](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/control.md) · [joint_state_broadcaster](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/joint_state_broadcaster.md) |
 | [srf-mux](https://github.com/dooboostore-robotics/srf-mux#readme) | [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux.md) |
+| [srf-drone-swarm](https://github.com/dooboostore-robotics/srf-drone-swarm#readme) | — |
 | [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop#readme) | [leader_follower](https://github.com/dooboostore-robotics/srf-teleop/blob/main/docs/leader_follower.md) |
 | [srf-imu](https://github.com/dooboostore-robotics/srf-imu#readme) | [imu_merge](https://github.com/dooboostore-robotics/srf-imu/blob/main/docs/imu_merge.md) |
 | [srf-lidar](https://github.com/dooboostore-robotics/srf-lidar#readme) | [lidar_merge](https://github.com/dooboostore-robotics/srf-lidar/blob/main/docs/lidar_merge.md) |

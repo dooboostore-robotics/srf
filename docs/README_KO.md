@@ -44,6 +44,7 @@ flowchart LR
 | [srf-tf](https://github.com/dooboostore-robotics/srf-tf/blob/main/README_KO.md) | [robot_state_publisher](https://github.com/dooboostore-robotics/srf-tf/blob/main/docs/robot_state_publisher_KO.md) · [tf_echo](https://github.com/dooboostore-robotics/srf-tf/blob/main/docs/tf_echo_KO.md) |
 | [srf-control](https://github.com/dooboostore-robotics/srf-control/blob/main/README_KO.md) | [하드웨어 제어](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/control_KO.md) · [joint_state_broadcaster](https://github.com/dooboostore-robotics/srf-control/blob/main/docs/joint_state_broadcaster_KO.md) |
 | [srf-mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/README_KO.md) | [twist_mux](https://github.com/dooboostore-robotics/srf-mux/blob/main/docs/twist_mux_KO.md) |
+| [srf-drone-swarm](https://github.com/dooboostore-robotics/srf-drone-swarm/blob/main/README_KO.md) | — |
 | [srf-teleop](https://github.com/dooboostore-robotics/srf-teleop/blob/main/README_KO.md) | [leader_follower](https://github.com/dooboostore-robotics/srf-teleop/blob/main/docs/leader_follower_KO.md) |
 | [srf-imu](https://github.com/dooboostore-robotics/srf-imu/blob/main/README_KO.md) | [imu_merge](https://github.com/dooboostore-robotics/srf-imu/blob/main/docs/imu_merge_KO.md) |
 | [srf-lidar](https://github.com/dooboostore-robotics/srf-lidar/blob/main/README_KO.md) | [lidar_merge](https://github.com/dooboostore-robotics/srf-lidar/blob/main/docs/lidar_merge_KO.md) |
