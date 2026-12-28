@@ -18,17 +18,17 @@ struct Usage {
 };
 using srf_engine::i18n::tr_later;
 constexpr Usage kUsage[] = {
-    {"bag record [-a | TOPIC...] -o FILE [--duration 10m] [--compress] [--max-size 500M] [--max-duration 10m] [--app APP]...", tr_later("srf.main.record_the_topics_of_a")},
+    {"bag record [-a | TOPIC...] -o|--output FILE [--duration 10m] [--compress] [--max-size 500M] [--max-duration 10m] [--app APP]...", tr_later("srf.main.record_the_topics_of_a")},
     {"bag play [PREFIX/=]FILE... [--rate R] [--loop] [--topics a,b] [--remap old:=new,...] [--delay SEC] [--start-paused] [--start-offset SEC] [--playback-duration SEC]", tr_later("srf.main.play_recordings_at_their_recorded")},
     {"bag play FILE... --port PORT [--host ADDRESS] [--security on|off]", tr_later("srf.main.apps_connect_to_the_player")},
-    {"bag info [-v] FILE...", tr_later("srf.main.topics_types_counts_hz_sizes")},
-    {"bag export FILE... --format jsonl|csv|foxglove -o OUT [--topics a,b]", tr_later("srf.main.export_for_other_tools")},
-    {"bag report FILE... [-o report.html]", tr_later("srf.main.summary_report_one_html_page")},
+    {"bag info [-v|--verbose] FILE...", tr_later("srf.main.topics_types_counts_hz_sizes")},
+    {"bag export FILE... --format jsonl|csv|foxglove -o|--output OUT [--topics a,b] [--start SEC] [--end SEC] [--every SEC]", tr_later("srf.main.export_for_other_tools")},
+    {"bag report FILE... [-o|--output report.html]", tr_later("srf.main.summary_report_one_html_page")},
     {"", ""},
     {"topic list", tr_later("srf.main.topics_and_their_types")},
     {"topic hz TOPIC [--app APP]...", tr_later("srf.main.rate_at_which_a_topic")},
-    {"topic info [-v] TOPIC", tr_later("srf.main.type_publishers_and_subscribers_v")},
-    {"topic echo TOPIC [--once] [--field a.b] [--full-length] [-i] [--app APP]...", tr_later("srf.main.contents_as_yaml_long_arrays")},
+    {"topic info [-v|--verbose] TOPIC", tr_later("srf.main.type_publishers_and_subscribers_v")},
+    {"topic echo TOPIC [--once] [--field a.b] [--full-length] [-i|--include-message-info] [--app APP]...", tr_later("srf.main.contents_as_yaml_long_arrays")},
     {"topic relay INPUT OUTPUT [--app APP]...", tr_later("srf.main.publish_a_topic_again_under")},
     {"param list [NODE] | get NODE NAME | set NODE NAME VALUE", tr_later("srf.main.parameters_of_a_node_also")},
     {"service call NAME [TEXT]", tr_later("srf.main.call_a_service_whose_request")},
@@ -40,14 +40,14 @@ constexpr Usage kUsage[] = {
     {"app server remove|connect|disconnect|return APP NAME|HOST:PORT", tr_later("srf.main.disconnect_it_from_a_server")},
     {"app fallback APP SERVER|--hand-out [OTHER]... [--silent SEC] [--slow-over SEC --slow-for SEC] [--next SEC] [--return SEC]", tr_later("srf.main.servers_to_use_when_one")},
     {"app relay APP on|off [--filter-app APP]... [--filter-server NAME|all]...", tr_later("srf.main.switch_the_relay_of_a")},
-    {"app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...", tr_later("srf.main.join_the_apps_that_connect")},
+    {"app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--secret-key-file FILE] [--security on|off] [--relay-filter APP]...", tr_later("srf.main.join_the_apps_that_connect")},
     {"key new FILE | key show FILE", tr_later("srf.main.make_the_key_pair_of")},
     {"", ""},
     {"APP", tr_later("srf.main.name_name_id_id_or")},
     {"--server HOST:PORT", tr_later("srf.main.app_to_connect_to_as")},
-    {"--key-file FILE", tr_later("srf.main.secret_key_of_this_command")},
-    {"--server-key KEY", tr_later("srf.main.public_key_of_that_app")},
-    {"--app-key APP=KEY", tr_later("srf.main.public_key_of_an_app")},
+    {"--secret-key-file FILE", tr_later("srf.main.secret_key_of_this_command")},
+    {"--server-public-key KEY", tr_later("srf.main.public_key_of_that_app")},
+    {"--app-public-key APP=KEY", tr_later("srf.main.public_key_of_an_app")},
     {"--config APP_YAML", tr_later("srf.main.take_these_from_the_network")},
     {"--timeout SEC", tr_later("srf.main.how_long_to_wait_for")},
     {"--lang en|ko", tr_later("srf.main.language_of_these_texts_this")},
@@ -94,6 +94,9 @@ int main(int argc, char** argv) {
   const std::string command = words[1];
   const srf_engine::Args args(std::vector<std::string>(words.begin() + 2, words.end()), kFlags, argv[0]);
   try {
+    std::string usage;
+    for (const auto& line : kUsage) usage += std::string(line.syntax) + "\n";
+    if (const auto unknown = args.not_in(usage); !unknown.empty()) throw srf_engine::i18n::Error("srf.main.unknown_option", unknown.front().c_str());  // 보안을 켜는 옵션을 잘못 적은 채 붙지 않게
     if (group == "bag" && command == "record") {
       return bag_record(args);
     }

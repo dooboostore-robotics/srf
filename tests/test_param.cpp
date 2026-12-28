@@ -3,6 +3,7 @@
 
 #include <stdexcept>
 
+#include "srf_engine/net/keys.hpp"
 #include "test_framework.hpp"
 
 using srf::cli::param_text;
@@ -26,4 +27,16 @@ SRF_TEST(param_value_takes_the_type_of_the_current_value) {
   CHECK(param_value("[]", ParamValue(std::string("x"))) == ParamValue(std::string("[]")));
   CHECK_THROWS_AS(param_value("1.5", ParamValue(std::int64_t{1})), std::invalid_argument);
   CHECK_THROWS_AS(param_value("yes please", ParamValue(true)), std::invalid_argument);
+}
+
+SRF_TEST(app_public_key_is_split_from_the_name_of_the_app) {
+  const auto app = [](const std::string& entry) {
+    srf_engine::net::PeerNetworkOptions network;
+    (void)srf::cli::add_keys(srf_engine::Args({"--app-public-key", entry}), network);
+    return network.apps.at(0).app + " " + network.apps.at(0).public_key;
+  };
+  const std::string secret = srf_engine::net::new_secret_key(), open = srf_engine::net::public_key_of(secret);
+  CHECK_EQ("pak " + open, app("pak=" + open));  // 공개키는 = 으로 끝난다
+  CHECK_EQ("/a=b/ " + open, app("/a=b/=" + open));
+  for (const std::string& wrong : {open, std::string("pak"), std::string("pak=")}) CHECK_THROWS_AS(app(wrong), std::invalid_argument);
 }

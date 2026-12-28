@@ -1,5 +1,6 @@
 #include "../common.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/net/keys.hpp"
 
 namespace srf::cli {
 namespace {
@@ -26,7 +27,7 @@ int ask(const srf_engine::Args& args, const std::string& name, const std::string
   }
 }
 
-constexpr const char* kCommon = "   [--server HOST:PORT] [--key-file FILE] [--server-key KEY] [--app-key APP=KEY] [--config APP_YAML]\n";
+constexpr const char* kCommon = "   [--server HOST:PORT] [--secret-key-file FILE] [--server-public-key KEY] [--app-public-key APP=KEY] [--config APP_YAML]\n";
 
 int usage(const char* text) {
   std::fprintf(stderr, "usage: %s%s", text, kCommon);

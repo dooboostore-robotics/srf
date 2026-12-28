@@ -53,19 +53,19 @@ srf_engine::Context::Options peer_options(const srf_engine::Args& args, const st
   options.network.name = name;
   const auto known = add_keys(args, options.network);
   const auto robot = server_address(args);
-  options.network.servers.emplace_back(robot, server_key(args, known, robot));
+  options.network.servers.emplace_back(robot, server_public_key(args, known, robot));
   options.network.rpc_timeout_sec = args.get("--timeout", options.network.rpc_timeout_sec);
   return options;
 }
 
 std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network, bool opens) {
-  network.secret_key = srf_engine::net::key_argument(args);
-  for (const auto& entry : args.values("--app-key")) {
-    const auto mark = entry.find("=srf-");  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
+  network.secret_key = srf_engine::net::secret_key_argument(args);
+  for (const auto& entry : args.values("--app-public-key")) {
+    const auto mark = entry.rfind('=', entry.find_last_not_of('='));  // regex 에도 = 이 들 수 있고, 공개키는 = 으로 끝난다
     if (mark == std::string::npos) throw std::invalid_argument(tr("srf.common.app_key_takes_app_public"));
     network.add_app(entry.substr(0, mark), entry.substr(mark + 1));
   }
-  if (const auto key = args.value("--server-key")) (void)srf_engine::net::parse_public_key(*key, "--server-key");
+  if (const auto key = args.value("--server-public-key")) (void)srf_engine::net::parse_public_key(*key, "--server-public-key");
   const auto path = args.value("--config");
   const auto config = path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig();
   if (opens) {
@@ -74,15 +74,15 @@ std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, 
     network.fallback.reset(), network.relay = {};  // 그 파일의 App 의 것이지 이 명령의 것이 아니다
     return std::exchange(network.servers, {});
   }
-  config.add_tool_network(network, false, args.value("--server-key") ? std::optional<bool>(true) : std::nullopt);  // 붙기만 하는 명령: 준 열쇠가 있으면 보안 켬, 하나도 없으면 끔
+  config.add_tool_network(network, false, args.value("--server-public-key") ? std::optional<bool>(true) : std::nullopt);  // 붙기만 하는 명령: 준 열쇠가 있으면 보안 켬, 하나도 없으면 끔
   network.clients.clear();  // 그 파일의 App 이 받는 것이지 이 명령이 받는 것이 아니다
   network.fallback.reset(), network.relay = {};
   network.trust_known_apps = true;
   return std::exchange(network.servers, {});
 }
 
-std::string server_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address) {
-  if (const auto given = args.value("--server-key")) return *given;
+std::string server_public_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address) {
+  if (const auto given = args.value("--server-public-key")) return *given;
   for (const auto& server : known)
     if (server.address == address) return server.public_key;
   return {};

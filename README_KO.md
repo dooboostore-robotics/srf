@@ -251,7 +251,7 @@ scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--server`의 기본값은 `$SRF_SERVER`, 없으면 `127.0.0.1:9000`이다. `--server auto`는 찾은 App이 하나뿐일 때 거기에 붙는다. 목록에 있는 App만 받는 App에는 `--key-file FILE --server-key KEY`를 쓴다(열쇠는 `srf key new FILE`로 만든다). 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli_KO.md).
+`--server`의 기본값은 `$SRF_SERVER`, 없으면 `127.0.0.1:9000`이다. `--server auto`는 찾은 App이 하나뿐일 때 거기에 붙는다. 목록에 있는 App만 받는 App에는 `--secret-key-file FILE --server-public-key KEY`를 쓴다(열쇠는 `srf key new FILE`로 만든다). 모든 명령과 옵션: [docs/srf-cli.md](docs/srf-cli_KO.md).
 
 ## 녹화 (srf::bag)
 

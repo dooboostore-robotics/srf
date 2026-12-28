@@ -72,7 +72,7 @@ tests/test_bag.cpp
 
 이미 있는 이름이면 녹화를 시작하지 않는다. 끊긴 녹화도, 파일을 나눌 때 `run1_N.mcap`이 하나라도 남아 있어도 그렇다. `srf bag record`와 앱 안의 `Recorder`가 같으니, 되풀이해 녹화하는 스크립트는 새 이름을 준다. 예: `-o "run-$(date +%Y%m%d-%H%M%S).mcap"`.
 
-공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--key-file FILE`과 `--server-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
+공통 옵션: `--server HOST:PORT` (기본: 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000`. `auto` = 자동 찾기), `--secret-key-file FILE`과 `--server-public-key KEY` (붙을 수 있는 쪽을 목록으로 정해 둔 App용). 녹화 파일은 `-o` 대신 `--output`으로도 준다. `export`와 `report`도 `-o`와 `--output`을 모두 받는다.
 
 ## 재생 조작하기
 
@@ -121,7 +121,7 @@ srf bag play run1.mcap --port 9000 --config player.yaml     # player.yaml 의 ne
 srf bag play run1.mcap --port 9000 --security off           # 누구나 붙는다 (믿을 수 있는 네트워크에서만)
 ```
 
-- `--host` · `--config` · `--key-file` · `--security`는 `srf app run router`와 같다. 보안은 기본으로 켜져 있고, `network.clients`가 없으면 아무도 붙지 못한다.
+- `--host` · `--config` · `--secret-key-file` · `--security`는 `srf app run router`와 같다. 보안은 기본으로 켜져 있고, `network.clients`가 없으면 아무도 붙지 못한다.
 - `--port`를 주면 아무 데도 붙지 않는다. `SRF_SERVER`도 보지 않는다. 둘 다 하려면 `--server`를 같이 준다.
 - **녹화된 명령도 함께 나간다**(`cmd_vel`, `arm_joint_command` 등). 받은 실물 로봇은 움직인다. 녹화에 명령이 있으면 `srf bag play`가 경고를 찍는다. 실물 로봇이 붙는 곳에서는 `--topics`로 골라 재생한다.
 

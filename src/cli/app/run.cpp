@@ -18,7 +18,7 @@ int run_router(const srf_engine::Args& args) {
   options.name = options.network.name = args.get("--name", "router");
   options.network.host = args.get("--host", "0.0.0.0");
   options.network.port = static_cast<std::uint16_t>(args.get("--port", 9000));
-  options.network.secret_key = srf_engine::net::key_argument(args);
+  options.network.secret_key = srf_engine::net::secret_key_argument(args);
   const auto path = args.value("--config");
   (path ? srf_engine::AppConfig::load(*path) : srf_engine::AppConfig()).add_network(options.network, srf_engine::net::security_argument(args));  // 붙어도 되는 App 의 목록 (network.clients)
   options.network.relay.enabled = true;
@@ -61,7 +61,7 @@ struct Runnable {
   int (*run)(const srf_engine::Args&);
 };
 constexpr Runnable kApps[] = {
-    {"router", "[--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...", srf_engine::i18n::tr_later("srf.run.joins_the_apps_that_connect"), run_router},
+    {"router", "[--name N] [--port P] [--host H] [--config APP_YAML] [--secret-key-file FILE] [--security on|off] [--relay-filter APP]...", srf_engine::i18n::tr_later("srf.run.joins_the_apps_that_connect"), run_router},
 };
 
 }  // namespace

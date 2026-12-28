@@ -24,7 +24,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
   const double seconds = args.get("--seconds", 2.0);
   std::map<std::uint64_t, FoundApp> found;  // id → App
   if (robot != "auto") {
-    options.network.servers.emplace_back(robot, server_key(args, known, robot));
+    options.network.servers.emplace_back(robot, server_public_key(args, known, robot));
   } else {
     for (const auto& peer : srf_engine::net::discover(seconds)) {
       FoundApp app;
@@ -33,7 +33,7 @@ AppCollection collect_apps(const srf_engine::Args& args, const std::string& name
       app.address = peer.host + ":" + std::to_string(peer.port);
       app.protocol = peer.version;
       app.listed_only = peer.auth;
-      std::string key = peer.auth ? server_key(args, known, app.address) : "";
+      std::string key = peer.auth ? server_public_key(args, known, app.address) : "";
       if (peer.auth && key.empty()) {  // 이름은 상대가 댄 것이다: 가짜면 그 공개키를 증명하지 못해 붙지 않는다
         for (const auto& entry : options.network.apps) {
           if (srf_engine::net::parse_app(entry.app).matches(peer.id, peer.name)) {

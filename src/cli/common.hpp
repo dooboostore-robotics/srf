@@ -39,11 +39,11 @@ std::string server_address(const srf_engine::Args& args);  // --server (auto = �
 std::vector<std::string> split_commas(const std::string& text);
 // 로봇에 붙는 Context 설정 (열쇠까지).
 srf_engine::Context::Options peer_options(const srf_engine::Args& args, const std::string& name);
-// 이 명령의 비밀키 (--key-file) 와 다른 App 을 거쳐 닿는 App 들의 공개키 (--app-key App=공개키, 여럿이면 되풀이). --config app.yaml 의 network 절이 나머지를 채운다 (encrypt 도).
-//   돌려주는 것: 그 절에 적힌 서버들 (붙지는 않는다 — server_key 가 주소로 공개키를 찾는 데)
+// 이 명령의 비밀키 (--secret-key-file) 와 다른 App 을 거쳐 닿는 App 들의 공개키 (--app-public-key App=공개키, 여럿이면 되풀이). --config app.yaml 의 network 절이 나머지를 채운다 (encrypt 도).
+//   돌려주는 것: 그 절에 적힌 서버들 (붙지는 않는다 — server_public_key 가 주소로 공개키를 찾는 데)
 //   opens: 자기 문도 여는 명령 (srf bag play --port): 붙어도 되는 App 은 그 파일의 network.clients, 보안은 --security · 그 파일 · 켬 차례 (srf app run router 와 같다)
 std::vector<srf_engine::net::PeerServer> add_keys(const srf_engine::Args& args, srf_engine::net::PeerNetworkOptions& network, bool opens = false);
-std::string server_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address);  // --server-key, 없으면 known, 모르면 ""
+std::string server_public_key(const srf_engine::Args& args, const std::vector<srf_engine::net::PeerServer>& known, const std::string& address);  // --server-public-key, 없으면 known, 모르면 ""
 bool wait_connected(srf_engine::Context& context, const std::string& robot, double seconds = 5.0);
 std::map<std::string, std::string> remote_topics(srf_engine::Context& context);  // 토픽 → 타입 (최신으로 다시 요청)
 const srf_engine::net::TopicType* resolve(srf_engine::Context& context, const std::string& topic);  // 원격 토픽의 코덱

@@ -252,7 +252,7 @@ scan: 9.99 Hz  (min 99.4 ms, max 100.8 ms, n=10)
 scan: 10.00 Hz  (min 99.4 ms, max 100.4 ms, n=10)
 ```
 
-`--server` defaults to `$SRF_SERVER`, else `127.0.0.1:9000`; `--server auto` attaches to the only App found. `--key-file FILE --server-key KEY` for Apps that accept only listed Apps (`srf key new FILE` makes a key). All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
+`--server` defaults to `$SRF_SERVER`, else `127.0.0.1:9000`; `--server auto` attaches to the only App found. `--secret-key-file FILE --server-public-key KEY` for Apps that accept only listed Apps (`srf key new FILE` makes a key). All commands and options: [docs/srf-cli.md](docs/srf-cli.md).
 
 ## Recording (srf::bag)
 

@@ -90,10 +90,10 @@ srf topic echo scan --app pak:lidar_front            # only what this node of pa
 | 옵션 | 기본값 | 뜻 |
 |---|---|---|
 | `--server HOST:PORT` | 환경 변수 `SRF_SERVER`, 없으면 `127.0.0.1:9000` | 붙을 App. **`auto`** 면 같은 네트워크에서 자기를 알리는(UDP) SRF 앱을 2초 동안 찾아, **딱 하나**일 때 붙는다 (여럿이면 목록을 보여 주고 끝난다) |
-| `--key-file FILE` | — | 이 컴퓨터의 비밀 열쇠 ([열쇠](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇용이다. **열쇠를 하나도 받지 못한 명령은 보안을 끈 채로 붙는다** (`network.security: false`인 로봇). 켜진 것에서 꺼진 것으로 저절로 내려가는 일은 없다 |
-| `--server-key KEY` | — | 그 App의 공개 열쇠 (`srf-key:…`) |
-| `--app-key APP=KEY` | — | 다른 App을 거쳐 닿는 App의 공개 열쇠 (`--server`가 중앙 서버일 때): `--app-key pak=srf-key:…`. App이 여럿이면 되풀이한다 |
-| `--config APP_YAML` | — | 위의 셋을 이 파일의 `network` 칸에서 가져온다 (`key_file`, 주소로 찾는 `servers`, `apps`). `encrypt`도 |
+| `--secret-key-file FILE` | — | 이 컴퓨터의 비밀 열쇠 ([열쇠](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#열쇠-app마다-한-쌍)). 보안을 켠 로봇용이다. **열쇠를 하나도 받지 못한 명령은 보안을 끈 채로 붙는다** (`network.security: false`인 로봇). 켜진 것에서 꺼진 것으로 저절로 내려가는 일은 없다 |
+| `--server-public-key KEY` | — | 그 App의 공개 열쇠 (`mC4v…8Xs=`) |
+| `--app-public-key APP=KEY` | — | 다른 App을 거쳐 닿는 App의 공개 열쇠 (`--server`가 중앙 서버일 때): `--app-public-key pak=mC4v…8Xs=`. App이 여럿이면 되풀이한다 |
+| `--config APP_YAML` | — | 위의 셋을 이 파일의 `network` 칸에서 가져온다 (`secret_key_file`, 주소로 찾는 `servers`, `apps`). `encrypt`도 |
 | `--timeout SEC` | 5 | 서비스 (RPC) 응답을 기다리는 시간. LLM처럼 느린 서비스면 늘린다 |
 | `--lang en\|ko` | 시스템의 언어 | 도움말 · 알림 · 오류의 언어. 주지 않으면 `LC_ALL`, `LC_MESSAGES`, `LANG`을 보고, 한국어가 아니면 영어다. 표의 머리와 값은 어느 언어에서나 같다 |
 
@@ -270,10 +270,10 @@ App은 [어디서나 같은 방식](#app-고르기)으로 고른다. id는 App�
 ```text
 $ srf app list
 app                          address                protocol keys   reach
-far#f79b3d                   -                      v17      -      via router#99138b
-locked#616dcc                127.0.0.1:7004         v17      yes    ✗ its security is on: give its public key (--server-key or --config)
-pak#35b9a1                   127.0.0.1:7001         v17      -      direct
-router#99138b                127.0.0.1:7003         v17      -      direct
+far#f79b3d                   -                      v19      -      via router#99138b
+locked#616dcc                127.0.0.1:7004         v19      yes    ✗ its security is on: give its public key (--server-public-key or --config)
+pak#35b9a1                   127.0.0.1:7001         v19      -      direct
+router#99138b                127.0.0.1:7003         v19      -      direct
 ```
 
 `reach`는 `direct`(바로 붙음), `via X`(X를 거쳐 닿음), 또는 붙지 못한 까닭이 적힌 `✗`(열쇠, 프로토콜 버전)다. 같은 App이 두 번 나오는 일은 없고, 하나에 붙지 못해도 나머지는 계속한다. `--config`를 주면 각 App의 공개 열쇠를 `servers`의 주소로 먼저 찾고, 다음으로 `apps`의 이름으로 찾는다. 하나에도 붙지 못하면 종료 코드 1로 끝난다.
@@ -299,10 +299,10 @@ router#99138b                127.0.0.1:7003         v17      -      direct
 돌고 있는 App에게, 다시 시작하지 않고 server 하나에 더 붙거나, 다른 server로 옮기거나, 하나를 잊거나, 아는 server(app.yaml의 `network.servers`)에 붙고 떨어지라고 시킨다. `--no-connect`는 주소만 적어 둔다(`fallback`에 쓸 것)([App이 하는 일](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app_KO.md)).
 
 ```bash
-srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
+srf app server move pak 192.168.0.20:9000 mC4v…8Xs= --server 192.168.0.10:9000 --config pc.yaml
 ```
 
-- `network.security`가 켜져 있고, `network.clients`에 이 명령(`srf_app`)이 들어 있는 App에만 된다. 이쪽에는 자기 열쇠와 그 App의 공개 열쇠가 있어야 한다: 바로 붙을 때는 `--server-key`, 다른 App 뒤에 있을 때는 `--app-key`나 `--config`의 `apps`.
+- `network.security`가 켜져 있고, `network.clients`에 이 명령(`srf_app`)이 들어 있는 App에만 된다. 이쪽에는 자기 열쇠와 그 App의 공개 열쇠가 있어야 한다: 바로 붙을 때는 `--server-public-key`, 다른 App 뒤에 있을 때는 `--app-public-key`나 `--config`의 `apps`.
 - `PUBLIC_KEY`는 그 App이 아니라 새 **server**의 열쇠다.
 - App이 답한 것을 찍고, 거절했으면 1로 끝난다: 닿지 않음, 다른 열쇠, 거절됨, 시간 초과(3초), 이미 있음. 옮기기가 실패하면 App은 예전 server에 그대로 있다.
 - App의 app.yaml은 바뀌지 않는다. 다시 시작하면 거기 적힌 server에 붙는다.
@@ -321,7 +321,7 @@ srf app fallback leader1 --hand-out leader2 --server 192.168.0.10:9000 --config 
 
 그 App이 자기에게 붙은 App들 사이를 이어 줄지, 무엇을 이을지 바꾼다([relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#누가-누구와-말할-수-있나--relay)). 거르기는 통째로 바뀐다. 열쇠는 `srf app server`와 같고, 둘 다 App을 다시 시작할 때까지만이다.
 
-### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
+### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--secret-key-file FILE] [--security on|off] [--relay-filter APP]...`
 
 노드도 화면도 없이, 자기에게 붙은 App들을 이어 주는 App(중앙 서버)을 돌린다. 로봇과 뷰어는 서로에게 붙는 대신 여기에 붙는다(`servers`, `SRF_VIZ_SERVER`, `--server`). `srf app run`만 치면 돌릴 수 있는 것을 보여 준다.
 
@@ -333,9 +333,9 @@ srf app run router --port 9000 --config router.yaml --relay-filter viz    # view
 |---|---|---|
 | `--name` | `router` | 남들이 보는 App 이름 |
 | `--port`, `--host` | `9000`, `0.0.0.0` | 듣는 곳 |
-| `--config` | 없음 | router의 `network.security: true`, `network.key_file`, `network.clients`가 든 app.yaml. 거기 있는 App만 붙는다. 목록이 비면 아무도 못 들어온다. `security: true`가 없으면 누구나 붙는다 |
-| `--security` | `--config`에 적힌 대로, 없으면 `off` | `on`: `network.clients`에 있는 App만, 열쇠로 확인하고 붙는다. `off`: 누구나, 확인 없이, 암호화하지 않고 붙는다. `--config`보다 앞선다. 보안 칸(`key_file`, `clients` 등)을 하나라도 적거나 열쇠를 주고 보안을 말하지 않으면 router가 시작하지 않는다. router와 거기 붙는 App의 설정이 같아야 한다 |
-| `--key-file` | 없음 | `--config`에 없을 때, router의 비밀 열쇠 |
+| `--config` | 없음 | router의 `network.security: true`, `network.secret_key_file`, `network.clients`가 든 app.yaml. 거기 있는 App만 붙는다. 목록이 비면 아무도 못 들어온다. `security: true`가 없으면 누구나 붙는다 |
+| `--security` | `--config`에 적힌 대로, 없으면 `off` | `on`: `network.clients`에 있는 App만, 열쇠로 확인하고 붙는다. `off`: 누구나, 확인 없이, 암호화하지 않고 붙는다. `--config`보다 앞선다. 보안 칸(`secret_key_file`, `clients` 등)을 하나라도 적거나 열쇠를 주고 보안을 말하지 않으면 router가 시작하지 않는다. router와 거기 붙는 App의 설정이 같아야 한다 |
+| `--secret-key-file` | 없음 | `--config`에 없을 때, router의 비밀 열쇠 |
 | `--relay-filter` | 없음 | 보내는 쪽이나 받는 쪽이 이 [App들](#app-고르기) 가운데 하나일 때만 전달한다. 여럿이면 되풀이한다 (`--relay-filter viz --relay-filter '/robot.*/'`). **없으면 모두 전달되어 로봇 하나의 `cmd_vel`이 다른 로봇까지 몬다** — 이때는 경고를 찍는다 |
 
 App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타입도 전달한다. 규칙은 엔진의 것이다: [relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#누가-누구와-말할-수-있나--relay). PC 한 대에서 늘어나는 왕복 시간: 16 B는 중간값 0.08 → 0.09 ms, 95 %에서 0.25 → 0.5 ms. 100 kB는 중간값 0.9 → 1.9 ms, 95 %에서 1.3 → 2.6 ms.
@@ -395,7 +395,7 @@ App이 붙고 떨어질 때마다 로그를 남긴다. 모르는 메시지 타�
 ## 소스 위치
 
 - [`src/main.cpp`](../src/main.cpp) — 사용법(`kUsage`)과 나눠 부르기
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--key-file`/`--timeout`, 연결, 원격 토픽
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--secret-key-file`/`--timeout`, 연결, 원격 토픽
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`. `collect.cpp`가 App들을 찾는다
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)

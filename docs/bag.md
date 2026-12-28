@@ -72,7 +72,7 @@ tests/test_bag.cpp
 
 A name that exists is refused before anything is recorded, also when that recording was cut off or, with split files, when any `run1_N.mcap` is there. `srf bag record` and the `Recorder` inside an app do the same, so a script that records again needs a new name, for example `-o "run-$(date +%Y%m%d-%H%M%S).mcap"`.
 
-Common options: `--server HOST:PORT` (default: env var `SRF_SERVER`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--key-file FILE` and `--server-key KEY` (for an App that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
+Common options: `--server HOST:PORT` (default: env var `SRF_SERVER`, else `127.0.0.1:9000`; `auto` = auto-discovery), `--secret-key-file FILE` and `--server-public-key KEY` (for an App that lists its clients). The recording file can be given with `--output` instead of `-o`. `export` and `report` also accept both `-o` and `--output`.
 
 ## Controlling the replay
 
@@ -121,7 +121,7 @@ srf bag play run1.mcap --port 9000 --config player.yaml     # network.clients in
 srf bag play run1.mcap --port 9000 --security off           # anyone may attach (a network you trust)
 ```
 
-- `--host` · `--config` · `--key-file` · `--security` are the same as for `srf app run router`. Security is on by default, and with no `network.clients` nobody can attach.
+- `--host` · `--config` · `--secret-key-file` · `--security` are the same as for `srf app run router`. Security is on by default, and with no `network.clients` nobody can attach.
 - With `--port` it attaches nowhere, not even to `SRF_SERVER`. Give `--server` as well to do both.
 - **Recorded commands are played too** (`cmd_vel`, `arm_joint_command` …), and a real robot that receives them moves. `srf bag play` prints a warning when the recording has them; where a real robot is attached, choose with `--topics`.
 

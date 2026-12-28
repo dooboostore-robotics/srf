@@ -90,10 +90,10 @@ In `topic echo`, `topic hz`, `topic relay` and `bag record` a node may follow a 
 | Option | Default | Meaning |
 |---|---|---|
 | `--server HOST:PORT` | Env var `SRF_SERVER`, else `127.0.0.1:9000` | App to attach to. With **`auto`**, it spends 2 seconds looking for SRF apps sending announcements (UDP) on the same network and attaches if there is **exactly one** (if there are several, it lists them and exits) |
-| `--key-file FILE` | — | This machine's secret key ([keys](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), for robots with security on. **A command that gets no key at all attaches with security off** (robots with `network.security: false`); it never falls back from on to off |
-| `--server-key KEY` | — | The public key of that App (`srf-key:…`) |
-| `--app-key APP=KEY` | — | Public key of an App reached through another App (`--server` is the relay App): `--app-key pak=srf-key:…`. Repeat it for more Apps |
-| `--config APP_YAML` | — | Take the three above from the `network` section of this file (`key_file`, `servers` by address, `apps`), and `encrypt` |
+| `--secret-key-file FILE` | — | This machine's secret key ([keys](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#keys-one-pair-per-app)), for robots with security on. **A command that gets no key at all attaches with security off** (robots with `network.security: false`); it never falls back from on to off |
+| `--server-public-key KEY` | — | The public key of that App (`mC4v…8Xs=`) |
+| `--app-public-key APP=KEY` | — | Public key of an App reached through another App (`--server` is the relay App): `--app-public-key pak=mC4v…8Xs=`. Repeat it for more Apps |
+| `--config APP_YAML` | — | Take the three above from the `network` section of this file (`secret_key_file`, `servers` by address, `apps`), and `encrypt` |
 | `--timeout SEC` | 5 | How long to wait for a service (RPC) response. Raise it for slow services such as an LLM |
 | `--lang en\|ko` | that of the system | Language of the help, notices and errors. Without it `LC_ALL`, `LC_MESSAGES` and `LANG` decide; anything but Korean is English. Table heads and values are the same in every language |
 
@@ -270,10 +270,10 @@ With `--server HOST:PORT` (or `SRF_SERVER`), `app list`, `app info` and `app gra
 ```text
 $ srf app list
 app                          address                protocol keys   reach
-far#f79b3d                   -                      v17      -      via router#99138b
-locked#616dcc                127.0.0.1:7004         v17      yes    ✗ its security is on: give its public key (--server-key or --config)
-pak#35b9a1                   127.0.0.1:7001         v17      -      direct
-router#99138b                127.0.0.1:7003         v17      -      direct
+far#f79b3d                   -                      v19      -      via router#99138b
+locked#616dcc                127.0.0.1:7004         v19      yes    ✗ its security is on: give its public key (--server-public-key or --config)
+pak#35b9a1                   127.0.0.1:7001         v19      -      direct
+router#99138b                127.0.0.1:7003         v19      -      direct
 ```
 
 `reach` is `direct`, `via X` or `✗` with the reason an App could not be attached (keys, protocol version). An App never appears twice, and one that cannot be attached does not stop the rest. With `--config`, each App's public key is looked up by its address in `servers`, then by its name in `apps`. Exits with code 1 if no App could be attached.
@@ -299,10 +299,10 @@ An App that is connected but does not answer is shown as `(no answer)` ("no resp
 Tells a running App to connect to one more server, to move to another one, to forget one, or to attach to and leave one it knows (`network.servers` of its app.yaml), without a restart. `--no-connect` only notes the address, for a `fallback` ([what the App does](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/nodes/app.md)).
 
 ```bash
-srf app server move pak 192.168.0.20:9000 srf-key:… --server 192.168.0.10:9000 --config pc.yaml
+srf app server move pak 192.168.0.20:9000 mC4v…8Xs= --server 192.168.0.10:9000 --config pc.yaml
 ```
 
-- Works only for Apps with `network.security` on that have this command (`srf_app`) in their `network.clients`. This side needs its own key, and the App's public key: `--server-key` when attached directly, `--app-key` or `apps` in `--config` when it is behind another App.
+- Works only for Apps with `network.security` on that have this command (`srf_app`) in their `network.clients`. This side needs its own key, and the App's public key: `--server-public-key` when attached directly, `--app-public-key` or `apps` in `--config` when it is behind another App.
 - `PUBLIC_KEY` is the key of the new **server**, not of the App.
 - Prints what the App answered and exits with 1 when it refused: not reachable, another key, refused, timed out (3 s), or already there. After a failed move the App stays with its old server.
 - The App's app.yaml does not change. After a restart it connects to the servers written there.
@@ -321,7 +321,7 @@ srf app fallback leader1 --hand-out leader2 --server 192.168.0.10:9000 --config 
 
 Switches whether the App passes messages between the Apps attached to it, and which ([relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay)). The filter is replaced as a whole. Keys as for `srf app server`; both last until the App restarts.
 
-### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--key-file FILE] [--security on|off] [--relay-filter APP]...`
+### `srf app run router [--name N] [--port P] [--host H] [--config APP_YAML] [--secret-key-file FILE] [--security on|off] [--relay-filter APP]...`
 
 Runs an App with no nodes and no screen that joins the Apps connecting to it. Robots and viewers connect to it (`servers`, `SRF_VIZ_SERVER`, `--server`) instead of to each other. `srf app run` alone lists what can be run.
 
@@ -333,9 +333,9 @@ srf app run router --port 9000 --config router.yaml --relay-filter viz    # view
 |---|---|---|
 | `--name` | `router` | the App name others see |
 | `--port`, `--host` | `9000`, `0.0.0.0` | where it listens |
-| `--config` | none | app.yaml with the router's `network.security: true`, `network.key_file` and `network.clients`: only those Apps attach. An empty list lets nobody in. Without `security: true` anyone attaches |
-| `--security` | what `--config` says, else `off` | `on`: only the Apps in `network.clients`, with keys. `off`: anyone may attach, unconfirmed and in plain text. Wins over `--config`. With any security field written (`key_file`, `clients`, …) or a key given, and no word about security, the router does not start. The router and the Apps that attach to it need the same setting |
-| `--key-file` | none | the router's secret key, when it is not in `--config` |
+| `--config` | none | app.yaml with the router's `network.security: true`, `network.secret_key_file` and `network.clients`: only those Apps attach. An empty list lets nobody in. Without `security: true` anyone attaches |
+| `--security` | what `--config` says, else `off` | `on`: only the Apps in `network.clients`, with keys. `off`: anyone may attach, unconfirmed and in plain text. Wins over `--config`. With any security field written (`secret_key_file`, `clients`, …) or a key given, and no word about security, the router does not start. The router and the Apps that attach to it need the same setting |
+| `--secret-key-file` | none | the router's secret key, when it is not in `--config` |
 | `--relay-filter` | none | pass on only when the sender or the receiver is one of these [Apps](#choosing-apps). Repeat it for several (`--relay-filter viz --relay-filter '/robot.*/'`). **Without it everything passes, and one robot's `cmd_vel` drives the others** — it prints a warning |
 
 It logs each App that attaches and detaches. Message types it does not know pass too. The rules are the engine's: [relay](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#who-may-talk-to-whom--relay). Added round trip on one PC: 16 B 0.08 → 0.09 ms median and 0.25 → 0.5 ms at 95 %, 100 kB 0.9 → 1.9 ms median and 1.3 → 2.6 ms at 95 %.
@@ -395,7 +395,7 @@ One subcommand = one file. To add a new command:
 ## Source location
 
 - [`src/main.cpp`](../src/main.cpp) — usage (`kUsage`) and dispatch
-- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--key-file`/`--timeout`, connection, remote topics
+- [`src/cli/common.hpp`](../src/cli/common.hpp), `common.cpp` — `--server`/`--secret-key-file`/`--timeout`, connection, remote topics
 - [`src/cli/topic/`](../src/cli/topic/) — `list.cpp`, `info.cpp`, `hz.cpp`, `echo.cpp`, `relay.cpp`
 - [`src/cli/app/`](../src/cli/app/) — `list.cpp`, `info.cpp`, `graph.cpp`, `run.cpp`; `collect.cpp` finds the Apps
 - [`src/cli/param/param.cpp`](../src/cli/param/param.cpp)

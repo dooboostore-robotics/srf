@@ -80,7 +80,7 @@ int bag_play(const srf_engine::Args& args) {
     network.host = args.get("--host", "0.0.0.0");
   }
   const auto known = add_keys(args, network, opens);
-  if (!server.empty()) network.servers.emplace_back(server, server_key(args, known, server));
+  if (!server.empty()) network.servers.emplace_back(server, server_public_key(args, known, server));
 
   std::atomic<bool> connected{false};
   options.start_when = [&] { return connected.load(); };
