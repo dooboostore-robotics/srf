@@ -22,7 +22,7 @@ int topic_hz(const srf_engine::Args& args) {
   std::vector<Clock::time_point> arrivals;
   auto subscription = codec->subscribe(app.context().topics(), topic, [&](const void*) {
     const auto origin = srf_engine::net::message_origin();
-    if (!from.matches(origin.id, origin.name, origin.node)) return;
+    if (!from.matches(origin.id, origin.name, origin.node, origin.node_id)) return;
     std::lock_guard<std::mutex> lock(mutex);
     arrivals.push_back(Clock::now());
   }, srf_engine::QOS_KEEP_ALL);

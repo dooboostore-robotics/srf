@@ -63,7 +63,7 @@ std::string origin_text(const srf_engine::net::MessageOrigin& origin) {
   const auto known = [](const std::string& text) { return text.empty() ? std::string("?") : text; };
   Json json = Json::object();
   json["app"] = srf_engine::net::app_tag(known(origin.name), origin.id);
-  json["node"] = known(origin.node);
+  json["node"] = srf_engine::net::app_tag(known(origin.node), origin.node_id, 6);
   json["node_class"] = known(origin.node_class);
   return srf_engine::yaml::dump(json);
 }
@@ -95,7 +95,7 @@ int topic_echo(const srf_engine::Args& args) {
       return;  // --once 뒤에 더 온 것
     }
     const auto origin = srf_engine::net::message_origin();
-    if (!from.matches(origin.id, origin.name, origin.node)) return;
+    if (!from.matches(origin.id, origin.name, origin.node, origin.node_id)) return;
     const auto n = ++count;
     if (with_info) std::printf("%s---\n", origin_text(origin).c_str());
     if (codec->name == "rcl_interfaces/Log" && field.empty()) {

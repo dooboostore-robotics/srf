@@ -16,7 +16,7 @@ std::string duration(double seconds) {
 //   Node class · App 은 srf 가 더한 것 (셋이 GID 를 대신한다), Statistics 는 그 App 이 센 것 (구독만)
 void print_endpoint(const srf_engine::net::AppEndpoint& endpoint) {
   const auto& qos = endpoint.qos;
-  std::printf("Node name: %s\nNode class: %s\nApp: %s\nTopic type: %s\nEndpoint type: %s\nQoS profile:\n", endpoint.node.empty() ? "?" : endpoint.node.c_str(),
+  std::printf("Node name: %s\nNode class: %s\nApp: %s\nTopic type: %s\nEndpoint type: %s\nQoS profile:\n", srf_engine::net::app_tag(endpoint.node.empty() ? "?" : endpoint.node, endpoint.node_id, 6).c_str(),
               endpoint.node_class.empty() ? "?" : endpoint.node_class.c_str(),
               srf_engine::net::app_tag(endpoint.app, std::strtoull(endpoint.app_id.c_str(), nullptr, 16)).c_str(), endpoint.type.c_str(), endpoint.publisher ? "PUBLISHER" : "SUBSCRIPTION");
   std::printf("  History (Depth): %s\n", qos.depth ? ("KEEP_LAST (" + std::to_string(*qos.depth) + ")").c_str() : "KEEP_ALL");
