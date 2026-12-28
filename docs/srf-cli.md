@@ -83,7 +83,7 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 srf topic echo scan --app pak:lidar_front            # only what this node of pak publishes
 ```
 
-In `topic echo`, `topic hz`, `topic relay` and `bag record` a node may follow a `:`: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front` (that node of every App). Without `--app` they take messages from all. The other commands refuse a node and say why. All forms and places: [Choosing Apps and nodes](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes).
+In `topic echo`, `topic hz`, `topic relay` and `bag record` a node may follow a `:`: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front` (that node of every App), `'pak:lidar_front#3f2a1c'` (only this run of it; `topic echo -i` and `topic info -v` show the id). A node's name and id are what it says about itself: they guard against mistakes and are not security. Without `--app` they take messages from all. The other commands refuse a node and say why. All forms and places: [Choosing Apps and nodes](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network.md#choosing-apps-and-nodes).
 
 ### Common options
 
@@ -220,7 +220,7 @@ As with `ros2 topic echo`, `---` ends each message (not on `rosout`), and an arr
 |---|---|
 | `--once` | Print one message and exit. When several nodes publish a latched topic (`map`: map_server and cartographer), it is the one published first, not the newest: choose with `--app pak:cartographer_node` |
 | `--field a.b` | Print only that field. A field that does not exist ends the command with exit code 1 |
-| `-i`, `--include-message-info` | Print `app`, `node` and `node_class` of the sender and `---` before each message (`?` = not known: published without a node) |
+| `-i`, `--include-message-info` | Print `app`, `node` (with its id, `lidar_front#3f2a1c`) and `node_class` of the sender and `---` before each message (`?` = not known: published without a node) |
 | `--full-length` | Print arrays in full (image and point cloud bytes stay a size) |
 
 ```bash

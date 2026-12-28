@@ -83,7 +83,7 @@ srf app run router --relay-filter viz --relay-filter '/tablet.*/'
 srf topic echo scan --app pak:lidar_front            # only what this node of pak publishes
 ```
 
-`topic echo`, `topic hz`, `topic relay`, `bag record`에서는 `:` 뒤에 노드도 쓸 수 있다: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front`(모든 App의 그 노드). `--app`이 없으면 모두에게서 받는다. 다른 명령은 노드를 적으면 까닭을 말하고 끝난다. 모든 꼴과 자리는 [App · 노드 고르기](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)에 있다.
+`topic echo`, `topic hz`, `topic relay`, `bag record`에서는 `:` 뒤에 노드도 쓸 수 있다: `pak:lidar_front`, `'pak:/lidar_.*/'`, `:lidar_front`(모든 App의 그 노드), `'pak:lidar_front#3f2a1c'`(지금 켜져 있는 그것만. id는 `topic echo -i`와 `topic info -v`가 보여 준다). 노드 이름과 id는 스스로 밝힌 값이라 실수를 막는 것이지 보안이 아니다. `--app`이 없으면 모두에게서 받는다. 다른 명령은 노드를 적으면 까닭을 말하고 끝난다. 모든 꼴과 자리는 [App · 노드 고르기](https://github.com/dooboostore-robotics/srf-engine/blob/main/docs/peer-network_KO.md#app--노드-고르기)에 있다.
 
 ### 공통 옵션
 
@@ -220,7 +220,7 @@ scan: 9.60 Hz  (min 97.4 ms, max 134.8 ms, n=10)
 |---|---|
 | `--once` | 메시지 하나만 찍고 끝난다. latched 토픽을 여러 노드가 내면 (`map`: map_server와 cartographer) 가장 새것이 아니라 먼저 나온 것이다: `--app pak:cartographer_node`로 고른다 |
 | `--field a.b` | 그 필드만 찍는다. 없는 필드면 종료 코드 1로 끝난다 |
-| `-i`, `--include-message-info` | 메시지마다 앞에 보낸 쪽의 `app`, `node`, `node_class`와 `---`를 찍는다 (`?` = 모름: 노드 없이 낸 것) |
+| `-i`, `--include-message-info` | 메시지마다 앞에 보낸 쪽의 `app`, `node`(id까지, `lidar_front#3f2a1c`), `node_class`와 `---`를 찍는다 (`?` = 모름: 노드 없이 낸 것) |
 | `--full-length` | 배열을 끝까지 찍는다 (이미지와 point cloud의 바이트는 그래도 크기만) |
 
 ```bash
