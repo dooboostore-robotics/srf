@@ -59,7 +59,10 @@ int app_server(const srf_engine::Args& args) {
   const bool to_new = what == "add" || what == "move";
   if (!(to_new && words.size() == 4) && !((what == "remove" || what == "connect" || what == "disconnect" || what == "return") && words.size() == 3)) return usage(kUsage);
   auto request = server_request(words[2], to_new);
-  if (to_new) request.public_key = words[3];
+  if (to_new) {
+    if (!words[3].empty()) (void)srf_engine::net::parse_public_key(words[3], "PUBLIC_KEY");  // 비밀키를 적었으면 보내기 전에 거절한다
+    request.public_key = words[3];
+  }
   if (what == "add") request.name = args.get("--name", ""), request.connect = !args.flag("--no-connect");
   return ask(args, words[1], what + "_server", request);
 }

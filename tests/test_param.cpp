@@ -29,6 +29,19 @@ SRF_TEST(param_value_takes_the_type_of_the_current_value) {
   CHECK_THROWS_AS(param_value("yes please", ParamValue(true)), std::invalid_argument);
 }
 
+SRF_TEST(app_server_refuses_a_secret_key_before_it_is_sent) {
+  const std::string secret = srf_engine::net::new_secret_key();
+  for (const char* what : {"add", "move"}) {
+    std::string said;
+    try {
+      (void)srf::cli::app_server(srf_engine::Args({what, "pak", "127.0.0.1:1", secret, "--server", "127.0.0.1:1"}));
+    } catch (const std::invalid_argument& error) {
+      said = error.what();
+    }
+    CHECK(said.find("this is a secret key") != std::string::npos && said.find(secret.substr(secret.find(':') + 1, 12)) == std::string::npos);
+  }
+}
+
 SRF_TEST(app_public_key_is_split_from_the_name_of_the_app) {
   const auto app = [](const std::string& entry) {
     srf_engine::net::PeerNetworkOptions network;
