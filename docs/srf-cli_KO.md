@@ -218,7 +218,7 @@ scan: 9.60 Hz  (min 97.4 ms, max 134.8 ms, n=10)
 
 | 옵션 | 뜻 |
 |---|---|
-| `--once` | 메시지 하나만 찍고 끝난다 |
+| `--once` | 메시지 하나만 찍고 끝난다. latched 토픽을 여러 노드가 내면 (`map`: map_server와 cartographer) 가장 새것이 아니라 먼저 나온 것이다: `--app pak:cartographer_node`로 고른다 |
 | `--field a.b` | 그 필드만 찍는다. 없는 필드면 종료 코드 1로 끝난다 |
 | `-i`, `--include-message-info` | 메시지마다 앞에 보낸 쪽의 `app`, `node`, `node_class`와 `---`를 찍는다 (`?` = 모름: 노드 없이 낸 것) |
 | `--full-length` | 배열을 끝까지 찍는다 (이미지와 point cloud의 바이트는 그래도 크기만) |

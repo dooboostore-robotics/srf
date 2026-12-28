@@ -218,7 +218,7 @@ As with `ros2 topic echo`, `---` ends each message (not on `rosout`), and an arr
 
 | Option | Meaning |
 |---|---|
-| `--once` | Print one message and exit |
+| `--once` | Print one message and exit. When several nodes publish a latched topic (`map`: map_server and cartographer), it is the one published first, not the newest: choose with `--app pak:cartographer_node` |
 | `--field a.b` | Print only that field. A field that does not exist ends the command with exit code 1 |
 | `-i`, `--include-message-info` | Print `app`, `node` and `node_class` of the sender and `---` before each message (`?` = not known: published without a node) |
 | `--full-length` | Print arrays in full (image and point cloud bytes stay a size) |
