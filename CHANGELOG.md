@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `srf topic echo -i` and `srf topic info -v` show the id of a node, `lidar_front#3f2a1c`, and `--app 'pak:lidar_front#3f2a1c'` takes it.
 - `--app APP` in `srf topic echo`, `hz`, `relay` and `srf bag record` (`RecorderOptions::from`): only what that App, or one node of it (`pak:lidar_front`), publishes.
 - `srf bag export --format frames`: for another program, JSON lines with the bytes of each image right after its line, also to standard output (`-o -`). `--start`, `--end` and `--every` cut the range for every format.
 - `srf bag export` and `srf bag report` never write over a recording: an `-o` that is an existing `.mcap` file is refused.
@@ -22,10 +23,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `srf bag play` and `srf bag record` show their state on a line that stays at the bottom of the terminal.
 - Who sent a message: `srf topic info -v` and `srf app info` show each node's class, `srf topic echo -i` (`--include-message-info`, as in ROS 2) prints App, node and class before each message, and recordings keep them per channel (`srf bag info -v`). Older recordings still read.
 - `srf param list | get | set`: parameters of a node, with the words of `ros2 param`; also switches topics off and on (`enable_<topic>`).
-- `srf app list | info | graph`: the Apps on the network and behind them, with or without `--server`. Apps are chosen with `name`, `name#id`, `'#id'` or `'/regex/'`; options that take Apps (`--app`, `--relay-filter`, `--app-key`) are repeated for several, commas do not split.
+- `srf app list | info | graph`: the Apps on the network and behind them, with or without `--server`. Apps are chosen with `name`, `name#id`, `'#id'` or `'/regex/'`; options that take Apps (`--app`, `--relay-filter`, `--app-public-key`) are repeated for several, commas do not split.
 - `srf app server add | move | remove | connect | disconnect | return`: change the servers a running App connects to. `srf app fallback`: which servers take over when one is silent or slow. `srf app relay on | off`.
 - `srf app run router`: an App that only joins other Apps, with `--relay-filter` to keep robots from reaching each other (names or regular expressions, `'/robot.*/'`).
-- `srf key new FILE`, `srf key show FILE`: a key pair per machine. `--key-file`, `--server-key`, `--app-key APP=KEY` or `--config APP_YAML` for robots that accept only listed Apps, and `srf app run router --config APP_YAML` for a router that does.
+- `srf key new FILE`, `srf key show FILE`: a key pair per machine. `--secret-key-file`, `--server-public-key`, `--app-public-key APP=KEY` or `--config APP_YAML` for robots that accept only listed Apps, and `srf app run router --config APP_YAML` for a router that does.
 - `srf topic relay` refuses to close a loop with relays that are already running.
 - `srf topic info [-v] TOPIC`: type, publisher and subscription count; with `-v` each one's node, App, QoS and, for subscriptions, what it received and dropped (`ros2 topic info -v`).
 - Recordings keep a topic's QoS `lifespan` and `deadline`, and `srf bag play` publishes with them.
@@ -38,6 +39,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- `--secret-key-file`, `--server-public-key` and `--app-public-key APP=KEY` (were `--key-file`, `--server-key`, `--app-key`). An option that `srf --help` does not list stops the command.
 - The App to attach to is `--server HOST:PORT` and `SRF_SERVER` (were `--robot` and `SRF_ROBOT`).
 - `srf bag play --start-offset` publishes the last latched values (`map`, `tf_static`) of the part it skips. Before, they were lost.
 - Tokens are gone (`--token`, `--token-file`, `--app-token-file`, `SRF_TOKEN`): each App has a key pair. The old options are errors.
