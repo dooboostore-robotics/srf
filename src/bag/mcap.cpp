@@ -466,7 +466,9 @@ bool Reader::handle(std::uint8_t opcode, const std::uint8_t* data, std::size_t s
   Cursor cursor{data, size};
   if (opcode == kSchema) {
     const auto id = static_cast<std::uint16_t>(cursor.uint(2));
-    schemas_[id] = cursor.string();
+    std::string type = cursor.string();
+    if (type == "nvblox_msgs/Mesh") type = "srf_msgs/Mesh";  // its name in recordings made before 2026-12-29
+    schemas_[id] = std::move(type);
     return false;
   }
   if (opcode == kChannel) {
