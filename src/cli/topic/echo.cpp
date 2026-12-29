@@ -124,7 +124,7 @@ int topic_echo(const srf_engine::Args& args) {
     if (once) {
       g_stop = true;
     }
-  }, srf_engine::QOS_KEEP_ALL);
+  }, srf_engine::QOS_KEEP_ALL, {});
   while (!g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
   }

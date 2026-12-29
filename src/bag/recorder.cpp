@@ -385,7 +385,7 @@ std::size_t Recorder::follow() {
       unsupported(topic);
       continue;
     }
-    followed_[topic] = codec->subscribe(topics, topic, [](const void*) {}, srf_engine::QOS_KEEP_ALL);
+    followed_[topic] = codec->subscribe(topics, topic, [](const void*) {}, srf_engine::QOS_KEEP_ALL, {});
     ++count;
   }
   const auto follow = [&]<class Event>(const std::string& topic, std::in_place_type_t<Event>) {

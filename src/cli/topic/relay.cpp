@@ -97,7 +97,7 @@ int topic_relay(const srf_engine::Args& args) {
   std::snprintf(id, sizeof(id), "%016llx", static_cast<unsigned long long>(app.context().id()));
   const auto announced = app.context().services().create_service<srf_engine::msgs::Empty, srf_engine::msgs::Empty>(
       std::string(kRelayService) + id + "/" + input + ">" + output, [](const srf_engine::msgs::Empty& request) { return request; });
-  auto subscription = codec->subscribe(app.context().topics(), input, [](const void*) {}, srf_engine::QOS_KEEP_ALL);
+  auto subscription = codec->subscribe(app.context().topics(), input, [](const void*) {}, srf_engine::QOS_KEEP_ALL, {});
   std::fputs(srf_engine::i18n::text("srf.relay.relaying_ctrl_c_quit", input, output, std::string(codec->name).c_str()).c_str(), stderr);
   int status = 0;
   while (!g_stop.load()) {

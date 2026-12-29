@@ -27,7 +27,7 @@ int topic_hz(const srf_engine::Args& args) {
     if (!from.matches(origin.id, origin.name, origin.node, origin.node_id)) return;
     std::lock_guard<std::mutex> lock(mutex);
     arrivals.push_back(Clock::now());
-  }, srf_engine::QOS_KEEP_ALL);
+  }, srf_engine::QOS_KEEP_ALL, {});
   while (!g_stop.load()) {
     std::this_thread::sleep_for(std::chrono::seconds(1));
     std::vector<Clock::time_point> window;
