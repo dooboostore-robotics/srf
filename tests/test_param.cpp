@@ -4,6 +4,7 @@
 #include <stdexcept>
 
 #include "srf_engine/net/keys.hpp"
+#include "srf_engine/parameter/param_value.hpp"
 #include "test_framework.hpp"
 
 using srf::cli::param_text;

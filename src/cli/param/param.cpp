@@ -7,6 +7,7 @@
 #include "srf/bag/recorder.hpp"
 #include "srf_engine/parameter_rpc.hpp"
 #include "srf_engine/util/yaml.hpp"
+#include "srf_engine/service/service_not_found_error.hpp"
 
 namespace srf::cli {
 

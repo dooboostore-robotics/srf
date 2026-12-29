@@ -2,7 +2,7 @@
 
 #include "../common.hpp"
 #include "summary.hpp"
-#include "srf_engine/net/origin.hpp"
+#include "srf_engine/net/message_origin.hpp"
 
 namespace srf::cli {
 

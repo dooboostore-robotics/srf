@@ -11,6 +11,8 @@
 #include "../common.hpp"
 #include "srf/bag/mcap.hpp"
 #include "srf_engine/msgs.hpp"
+#include "srf_engine/util/i18n/text.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf::cli {
 

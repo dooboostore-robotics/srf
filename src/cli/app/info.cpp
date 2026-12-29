@@ -1,4 +1,7 @@
 #include "collect.hpp"
+#include "srf_engine/net/message_origin.hpp"
+#include "srf_engine/net/app_filter.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf::cli {
 

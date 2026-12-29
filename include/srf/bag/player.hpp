@@ -15,10 +15,10 @@
 #include <vector>
 
 #include "srf_engine/extension.hpp"
-#include "srf_engine/net/origin.hpp"
-#include "srf_engine/service.hpp"
-#include "srf_engine/time/time.hpp"
-#include "srf_engine/topic.hpp"
+#include "srf_engine/service/service_server.hpp"
+#include "srf_engine/time/simulated_time_source.hpp"
+#include "srf_engine/topic/channel.hpp"
+#include "srf_engine/topic/subscription.hpp"
 
 namespace srf::bag {
 

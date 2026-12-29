@@ -1,5 +1,6 @@
 #include "../common.hpp"
 #include "srf_engine/net/topic_detail.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf::cli {
 

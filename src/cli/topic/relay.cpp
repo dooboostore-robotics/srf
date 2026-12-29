@@ -1,4 +1,7 @@
 #include "../common.hpp"
+#include "srf_engine/topic/delivery.hpp"
+#include "srf_engine/net/app_filter.hpp"
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf::cli {
 

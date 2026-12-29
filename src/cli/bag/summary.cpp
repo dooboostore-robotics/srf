@@ -13,7 +13,6 @@
 #include "srf/bag/player.hpp"
 #include "srf/bag/recorder.hpp"
 #include "srf_engine/msgs.hpp"
-#include "srf_engine/net/origin.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 
 namespace srf::cli {

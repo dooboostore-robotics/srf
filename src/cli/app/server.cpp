@@ -1,6 +1,9 @@
 #include "../common.hpp"
 #include "srf_engine/msgs.hpp"
 #include "srf_engine/net/keys.hpp"
+#include "srf_engine/service/service_not_found_error.hpp"
+#include "srf_engine/net/app_filter.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf::cli {
 namespace {

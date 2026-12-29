@@ -5,6 +5,7 @@
 
 #include "../common.hpp"
 #include "srf_engine/util/json.hpp"
+#include "srf_engine/net/message_origin.hpp"
 
 namespace srf::cli {
 

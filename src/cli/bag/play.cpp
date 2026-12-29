@@ -1,6 +1,8 @@
 #include "../common.hpp"
 #include "../terminal.hpp"
 #include "srf/bag/player.hpp"
+#include "srf_engine/util/i18n/text.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf::cli {
 

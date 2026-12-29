@@ -2,7 +2,7 @@
 
 #include <string>
 
-#include "srf_engine/parameter.hpp"
+#include "srf_engine/parameter/param_value.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf::cli {

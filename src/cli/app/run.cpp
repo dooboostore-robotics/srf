@@ -1,6 +1,7 @@
 #include "../common.hpp"
 #include "srf_engine/app_config.hpp"
 #include "srf_engine/net/keys.hpp"
+#include "srf_engine/net/message_origin.hpp"
 
 namespace srf::cli {
 

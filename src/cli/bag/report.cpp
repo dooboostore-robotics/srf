@@ -10,6 +10,10 @@
 
 #include "../common.hpp"
 #include "../terminal.hpp"
+#include "srf_engine/net/message_origin.hpp"
+#include "srf_engine/util/i18n/language.hpp"
+#include "srf_engine/util/i18n/text.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf::cli {
 

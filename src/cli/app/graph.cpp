@@ -1,6 +1,7 @@
 #include "collect.hpp"
 
 #include <functional>
+#include "srf_engine/util/i18n/text.hpp"
 
 namespace srf::cli {
 

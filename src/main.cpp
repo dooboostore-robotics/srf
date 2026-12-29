@@ -7,6 +7,7 @@
 #include <csignal>
 
 #include "common.hpp"
+#include "srf_engine/util/i18n/language.hpp"
 
 namespace {
 

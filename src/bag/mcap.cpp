@@ -13,7 +13,7 @@
 #include <zstd.h>
 #endif
 
-#include "srf_engine/util/i18n.hpp"
+#include "srf_engine/util/i18n/error.hpp"
 
 namespace srf::bag {
 

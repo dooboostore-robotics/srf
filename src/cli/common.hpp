@@ -20,7 +20,6 @@
 #include "srf_engine/app.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/util/args.hpp"
-#include "srf_engine/util/i18n.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf::cli {

@@ -1,4 +1,6 @@
 #include "../common.hpp"
+#include "srf_engine/net/message_origin.hpp"
+#include "srf_engine/net/app_filter.hpp"
 
 namespace srf::cli {
 

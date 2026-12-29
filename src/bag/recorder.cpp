@@ -19,7 +19,6 @@
 #include "srf_engine/net/rpc.hpp"
 #include "srf_engine/net/topic_codec.hpp"
 #include "srf_engine/parameter_rpc.hpp"
-#include "srf_engine/util/i18n.hpp"
 #include "srf_engine/util/json.hpp"
 
 namespace srf::bag {
